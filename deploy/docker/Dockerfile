@@ -31,7 +31,7 @@ WORKDIR /src/web
 # (.npmrc / pnpm-workspace.yaml are optional; the wildcard does not fail if absent)
 COPY web/package.json web/pnpm-lock.yaml web/.npmrc* web/pnpm-workspace.yaml* ./
 # Dependency lifecycle scripts are disabled to limit supply-chain risk.
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm config set store-dir /pnpm/store && \
     pnpm install --frozen-lockfile --ignore-scripts
 COPY web/ ./
@@ -75,8 +75,8 @@ COPY migrations/ migrations/
 COPY --from=web /src/web/dist web/dist
 
 # Cache mounts for registry & target; the binary is copied out in the same RUN.
-RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
+RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=rustwa-target-${TARGETARCH},target=/src/target \
     TARGET="$(cat /rust-target)" && \
     RUSTWA_GIT_SHA="${RUSTWA_GIT_SHA}" RUSTWA_BUILD_DATE="${RUSTWA_BUILD_DATE}" \
