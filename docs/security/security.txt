@@ -1,0 +1,15 @@
+# EXAMPLE — RFC 9116 security.txt for RUSTWA / SumberDev.
+# Served at: https://<domain>/.well-known/security.txt
+# PLACEHOLDER VALUES: the mailbox, PGP key and URLs are not provisioned yet.
+# Before publishing: provision the mailbox, publish the key, set real URLs,
+# update "Expires" (must be < 1 year ahead), and sign the file (OpenPGP
+# cleartext signature) as recommended by RFC 9116 §2.3.
+
+Contact: mailto:security@sumberdev.com
+Contact: https://github.com/ihfans/rustwa/security/advisories/new
+Expires: 2027-12-31T23:59:59Z
+Encryption: https://sumberdev.com/.well-known/pgp-key.txt
+Acknowledgments: https://sumberdev.com/security/hall-of-fame
+Preferred-Languages: en, id
+Canonical: https://sumberdev.com/.well-known/security.txt
+Policy: https://github.com/ihfans/rustwa/blob/main/SECURITY.md

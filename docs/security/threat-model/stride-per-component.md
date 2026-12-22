@@ -1,0 +1,219 @@
+# STRIDE per Komponen
+
+> Draf v0.1 (2026-12-22) — **perlu persetujuan Security Owner (belum ditunjuk)**. Semua mitigasi berstatus **Rencana** kecuali ditandai lain (proyek masih Fase 1). Kolom K/D = Kemungkinan / Dampak (R rendah, S sedang, T tinggi, K kritis).
+
+## Diagram konteks & trust boundary
+
+```mermaid
+flowchart LR
+  subgraph Internet["Internet (tidak tepercaya)"]
+    U[Pengguna dashboard]
+    C[Klien API / SDK / MCP]
+    WA[(WhatsApp Web servers)]
+    META[(Meta Cloud API)]
+    EXT[Endpoint webhook tenant]
+    LLM[(Penyedia LLM)]
+  end
+  subgraph Edge["TB1: Edge"]
+    RP[Reverse proxy TLS / WAF]
+  end
+  subgraph App["TB2: Proses rustwa-server"]
+    API[API Axum + auth + tenancy]
+    ADM[Panel /admin]
+    WRK[Worker: jobs, scheduler, webhook dispatcher]
+    SM[Session manager + provider adapters]
+  end
+  subgraph Data["TB3: Data"]
+    PG[(PostgreSQL + RLS)]
+    OBJ[(Object storage media)]
+    KEK[[File KEK / KMS]]
+  end
+  subgraph Backup["TB4: Akun backup terpisah"]
+    BK[(Backup immutable)]
+  end
+  subgraph CI["TB5: CI/CD & rilis"]
+    GH[GitHub Actions]
+    REG[(Registry image/binary)]
+  end
+  U --> RP --> API
+  C --> RP
+  RP -. jaringan zero-trust .-> ADM
+  META -- webhook masuk --> RP
+  API --> PG
+  WRK --> PG
+  SM --> PG
+  SM <--> WA
+  SM <--> META
+  WRK --> EXT
+  WRK --> LLM
+  API --> OBJ
+  SM --> KEK
+  PG --> BK
+  GH --> REG
+```
+
+Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (identitas & tenant ditetapkan di sini); **TB3** aplikasi ↔ data (RLS, role DB, KEK); **TB4** produksi ↔ backup (write-only); **TB5** pengembang ↔ artefak rilis.
+
+---
+
+## 1. API publik (Axum, REST, SSE/WebSocket)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-API-1 | S | Pemalsuan identitas lewat API key curian/bocor di repo publik | S/T | Prefiks `rwk_` untuk secret scanner, hash di DB, scope & IP allowlist, expiry, alert pemakaian dari ASN/negara baru |
+| T-API-2 | T | Mass assignment (mis. mengirim `tenant_id`, `status`, `role` di body) | S/T | DTO eksplisit per endpoint (`deny_unknown_fields` bila sesuai), `tenant_id` tidak pernah dari body |
+| T-API-3 | R | Aksi tanpa jejak (pengguna menyangkal mengirim kampanye) | S/S | Audit log untuk aksi sensitif dengan `request_id`, aktor, IP, UA |
+| T-API-4 | I | Kebocoran detail internal/stack trace/kredensial di error | S/S | Format error standar, `code` stabil, pesan generik, `request_id`; test bahwa error 500 tidak memuat detail |
+| T-API-5 | D | DoS: body besar, JSON dalam, slowloris, banjir request | T/S | Batas body/kedalaman/header, timeout baca/tulis, rate limit per IP/tenant/key/endpoint, WAF di Cloud |
+| T-API-6 | E | IDOR / broken access control (akses resource tenant lain via ID) | T/K | Scoping repository + RLS (ADR-0003), permission wajib per handler, matriks otorisasi otomatis, UUIDv7 bukan rahasia |
+| T-API-7 | T | CSRF terhadap dashboard berbasis cookie | S/T | Cookie `SameSite`, token CSRF, cek `Origin`; API key tidak memakai cookie |
+| T-API-8 | I | XSS via data pihak luar (nama kontak, isi pesan) di dashboard | S/T | React escape default, larang `dangerouslySetInnerHTML`, CSP nonce + Trusted Types |
+| T-API-9 | T | Race condition: idempotency & kuota (dua request bersamaan) | S/S | Unique constraint `(tenant_id, idempotency_key)`, transaksi + `SELECT … FOR UPDATE`/upsert atomik |
+| T-API-10 | I | Enumerasi akun via pesan login/reset | S/R | Pesan generik, waktu respons seragam |
+
+## 2. Autentikasi & sesi pengguna
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-AUTH-1 | S | Credential stuffing / brute force | T/T | Rate limit, penguncian bertahap, cek password bocor, bot protection (Cloud), 2FA |
+| T-AUTH-2 | S | Phishing akun platform | S/K | Passkey/WebAuthn wajib untuk peran platform |
+| T-AUTH-3 | S | Pencurian/pemakaian ulang refresh token | S/T | Rotasi + reuse detection (cabut keluarga token), cookie httpOnly/Secure |
+| T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (hash), step-up, notifikasi |
+| T-AUTH-5 | R | Penyangkalan login | R/S | Audit login + perangkat/IP/ASN |
+| T-AUTH-6 | I | Hash password bocor | R/T | Argon2id parameter kuat, ditinjau tahunan |
+| T-AUTH-7 | E | Takeover instance baru oleh bot sebelum setup | T/K | **Token setup sekali pakai** (log, 1 jam), instance terkunci; tanpa akun default |
+| T-AUTH-8 | E | Sesi tidak dicabut setelah ganti password/2FA atau offboarding | S/T | Pencabutan otomatis, "keluar dari semua perangkat", SCIM deprovisioning ≤5 menit |
+
+## 3. Tenancy & otorisasi
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-TEN-1 | E | Query lupa filter `tenant_id` | S/K | RLS `FORCE` + fail-closed tanpa `app.tenant_id`; test SQL 0 baris; SAST kustom |
+| T-TEN-2 | E | `app.tenant_id` bocor antar request di pool koneksi | S/K | Hanya `SET LOCAL` dalam transaksi; test pool |
+| T-TEN-3 | E | Role aplikasi punya `BYPASSRLS`/owner tabel | R/K | Role terpisah, cek `rustwa doctor --security`, test CI |
+| T-TEN-4 | I | Reseller membaca isi pesan tenant | S/T | Kebijakan reseller hanya metadata; izin eksplisit tenant |
+| T-TEN-5 | E | Jalur worker/admin lintas tenant disalahgunakan | S/K | Fungsi `SECURITY DEFINER` sempit & diaudit; tidak ada endpoint publik ke jalur ini |
+| T-TEN-6 | E | Custom role memberi permission platform | R/K | Permission platform tidak bisa ditetapkan ke role tenant (validasi server) |
+
+## 4. Session manager (lease & state machine)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-SES-1 | T | Dua worker memegang sesi yang sama → kunci Signal korup / pesan ganda | S/T | Lease DB dengan fencing token, perpanjangan berkala, ambil alih hanya setelah kedaluwarsa |
+| T-SES-2 | I | QR/pairing code bocor ke pihak tak berwenang | S/K | Dikirim hanya via SSE/WS ke klien berpermission `session.connect`, tidak di log/endpoint publik, kedaluwarsa |
+| T-SES-3 | D | Panic/loop satu sesi menjatuhkan proses | S/T | Task terisolasi, `catch_unwind` di batas task, batas resource per sesi/tenant |
+| T-SES-4 | D | Badai reconnect membebani WhatsApp/infrastruktur | S/S | Backoff eksponensial + jitter, batas retry |
+| T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Audit + soft-delete 30 hari |
+
+## 5. Provider web (unofficial, `whatsapp-rust`)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-PW-1 | I | Kunci sesi (state Signal) dicuri dari DB/backup | S/K | Backend storage RUSTWA terenkripsi DEK tenant, tidak bisa diekspor, `zeroize` |
+| T-PW-2 | T | Pustaka upstream terkompromi (rilis berbahaya) | R/K | Pin eksak, vendor/mirror, `cargo vet`, review dua orang tiap upgrade, rencana fork (ADR-0008) |
+| T-PW-3 | E | Bug memori/parser pada input dari server/peer WhatsApp | S/T | Audit `unsafe`, fuzzing parser biner/protobuf, batas dekompresi, isolasi panic |
+| T-PW-4 | I | Log PII/kunci oleh pustaka (feature `tracing-pii`) | S/T | Larang feature di CI, filter target log pustaka |
+| T-PW-5 | S | MITM karena TLS dimatikan (feature `danger-skip-tls-verify`) | R/K | Larang feature di CI |
+| T-PW-6 | D | Nomor diblokir/protokol berubah | T/S | Penandaan unofficial, persetujuan risiko, kill switch global/tenant/region, migrasi ke Cloud API |
+| T-PW-7 | E | Provider unofficial aktif di region/build yang dilarang | R/S | Feature flag Cargo, kill switch per region |
+
+## 6. Provider Cloud API resmi (Meta)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-PC-1 | I | Token akses Meta bocor | S/K | Terenkripsi DEK, tidak bisa diekspor, tidak di log, rotasi |
+| T-PC-2 | S | Webhook Meta palsu (event/status palsu) | S/T | Verifikasi `X-Hub-Signature-256` constant-time, tolak tanpa signature, verify token |
+| T-PC-3 | T | Replay webhook masuk | S/S | Dedupe berdasarkan ID event/pesan, cek timestamp |
+| T-PC-4 | D | Rate limit/tier Meta terlampaui → kampanye gagal massal | S/S | Throttling per tier, auto-pause, pemantauan quality rating |
+| T-PC-5 | I | Biaya tak terduga (denial-of-wallet tenant) | S/S | Estimasi biaya per kampanye, persetujuan, batas anggaran |
+
+## 7. Antrian job (PostgreSQL)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-JOB-1 | T | Payload job dimanipulasi untuk menjalankan aksi di tenant lain | R/T | Job membawa `tenant_id` yang ditetapkan server; handler menetapkan konteks RLS dari job, bukan dari payload bebas |
+| T-JOB-2 | D | Satu tenant memonopoli worker (kampanye besar) | T/S | Prioritas antrian, fair scheduling, batas konkurensi per tenant |
+| T-JOB-3 | D | Job beracun (poison) retry tanpa henti | S/S | `max_attempts`, backoff, dead-letter, alert |
+| T-JOB-4 | T | Pengiriman ganda setelah crash (at-least-once) | S/S | Idempotency, status `UNKNOWN` untuk rekonsiliasi, tanpa retry buta |
+| T-JOB-5 | I | Secret di payload/`last_error` | S/T | Payload hanya referensi ID; redaksi error |
+| T-JOB-6 | R | Replay dead-letter massal tanpa jejak | R/S | 4-eyes + audit |
+
+## 8. Webhook keluar & masuk
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-WH-1 | I/E | SSRF: URL webhook ke IP privat/metadata cloud/localhost | T/K | Validasi URL, resolusi DNS sekali lalu pin IP, blokir privat/loopback/link-local/metadata, batasi redirect, egress proxy (Cloud) |
+| T-WH-2 | T | DNS rebinding | S/T | Pin IP hasil validasi untuk koneksi |
+| T-WH-3 | S | Penerima tidak bisa memverifikasi asal → webhook palsu ke sistem tenant | S/S | HMAC-SHA256 + timestamp + ID event, panduan verifikasi & anti-replay |
+| T-WH-4 | D | Endpoint lambat/mati menahan worker | T/S | Timeout ketat, retry terjadwal, auto-disable setelah 24 jam gagal |
+| T-WH-5 | I | Signing secret bocor | R/S | Terenkripsi, rotasi dengan overlap |
+| T-WH-6 | I | Respons body webhook besar disimpan → DoS storage / data sensitif | S/R | Simpan kode & cuplikan terbatas |
+
+## 9. Impor / ekspor kontak
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-IE-1 | D | Zip bomb (xlsx), file raksasa, jutaan baris | S/T | Batas ukuran, baris, rasio dekompresi; parser di task terisolasi dengan batas memori & waktu |
+| T-IE-2 | T | CSV/formula injection saat ekspor dibuka di Excel | S/S | Escape sel yang diawali `= + - @ \t \r` |
+| T-IE-3 | I | Eksfiltrasi massal oleh orang dalam/akun dicuri | S/K | Rate limit, notifikasi owner, 4-eyes di atas N (default 10.000), link sekali pakai berumur pendek, watermark |
+| T-IE-4 | T | Impor tanpa dasar consent untuk blast | T/S | `consent_basis` wajib, default `unknown` tidak bisa dipakai untuk marketing (kebijakan final masih keputusan terbuka) |
+| T-IE-5 | E | Path traversal via nama file | R/T | Nama file tidak dipakai sebagai path; simpan dengan ID acak |
+
+## 10. Media & object storage
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-MED-1 | E | Malware/polyglot diunggah lalu disajikan | S/T | Magic bytes + allowlist, scan ClamAV/YARA, domain media terpisah, `Content-Disposition` |
+| T-MED-2 | I | Akses media tenant lain via URL tebakan | S/T | Prefiks tenant, signed URL berumur pendek |
+| T-MED-3 | D | Decompression/pixel bomb | S/S | Batas dimensi & piksel |
+| T-MED-4 | I | Metadata EXIF berisi lokasi | S/R | Opsi hapus EXIF per tenant |
+
+## 11. Panel Super Admin
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-ADM-1 | S | Akses panel dari internet publik | S/K | `/admin` hanya via zero-trust/IP allowlist; host/port terpisah opsional |
+| T-ADM-2 | E | Penyalahgunaan impersonation | S/T | Terbatas, berbatas waktu, alasan wajib, ditampilkan ke tenant, audit |
+| T-ADM-3 | E | Satu admin melakukan aksi destruktif (kill switch global, hapus tenant, rotasi KEK) | R/K | 4-eyes, JIT ≤4 jam, break-glass + alert |
+| T-ADM-4 | R | Admin menghapus jejak | R/K | Audit tamper-evident, role app hanya `INSERT`, salinan WORM |
+| T-ADM-5 | I | XSS tersimpan dari data tenant ke admin (privilege tinggi) | S/K | Escape, CSP ketat, Trusted Types |
+
+## 12. AI auto-reply & MCP
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-AI-1 | E | Prompt injection membuat LLM memanggil tool berbahaya | T/T | Tool allowlist, scope tenant + kontak aktif, aksi berdampak butuh konfirmasi manusia |
+| T-AI-2 | I | LLM membocorkan data kontak lain/secret | S/T | LLM tanpa kredensial & tanpa akses data lain, filter output, allowlist tautan |
+| T-AI-3 | D | Denial-of-wallet (token/putaran tak terbatas) | S/S | Batas token, biaya, putaran per percakapan & tenant |
+| T-AI-4 | S | Klien MCP tanpa otorisasi yang tepat | S/T | OAuth 2.1 / API key ber-scope, default read-only, audit per tool call |
+| T-AI-5 | I | Data tenant dipakai melatih model penyedia | R/T | DPA, opsi no-training, daftar sub-processor |
+
+## 13. Supply chain & CI/CD
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-SC-1 | T | Crate/paket npm berbahaya atau typosquatting | S/K | cargo-deny/vet/audit, lockfile, `--locked`, npm `ignore-scripts` + cooldown 7 hari, review dependensi baru |
+| T-SC-2 | T | Kompromi GitHub Actions (action pihak ketiga, PR fork) | S/K | Actions dipin SHA, permission minimum, workflow ber-secret tidak jalan untuk PR fork, `zizmor` |
+| T-SC-3 | S | Binary/image palsu | S/K | cosign + SBOM + provenance (SLSA L3), `install.sh` verifikasi tanda tangan |
+| T-SC-4 | I | Secret bocor di repo/log CI | S/T | gitleaks, OIDC ke cloud tanpa secret jangka panjang |
+| T-SC-5 | E | Kode berbahaya masuk lewat review lemah | S/T | Branch protection, signed commits, CODEOWNERS, review dua orang untuk crate sensitif |
+| T-SC-6 | I | Kunci tanda tangan lisensi dicuri | R/K | Tidak pernah di CI; offline/HSM; rencana kompromi kunci |
+
+## 14. Backup & restore
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-BK-1 | T/D | Ransomware menghapus/mengenkripsi backup | S/K | Object Lock immutable, akun terpisah, kredensial write-only dari produksi |
+| T-BK-2 | I | Backup curian dibaca | S/T | Enkripsi backup; data sensitif terenkripsi KEK yang tidak ada di backup |
+| T-BK-3 | D | Backup tidak bisa di-restore saat dibutuhkan | S/K | Restore otomatis terverifikasi (Cloud mingguan), latihan ransomware |
+| T-BK-4 | E | Restore ke lingkungan yang masih terkompromi | R/T | Runbook: restore ke lingkungan bersih, rotasi kredensial & KEK |
+| T-BK-5 | T | Perubahan diam-diam konfigurasi backup/retensi | R/T | 4-eyes, alert, audit |
+
+---
+
+## Ancaman sisa / keputusan yang dibutuhkan
+
+- Kebijakan kontak `unknown` consent memengaruhi T-IE-4.
+- Apakah Cloud mengizinkan provider unofficial memengaruhi T-PW-*.
+- Penyedia KMS Cloud memengaruhi T-PW-1, T-PC-1 dan attack tree A2.
+- Risiko ToS/pemblokiran nomor (T-PW-6) **tidak bisa dimitigasi secara teknis**; diterima dengan disclosure ke pengguna.

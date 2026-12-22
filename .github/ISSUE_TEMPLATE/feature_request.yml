@@ -1,0 +1,33 @@
+name: ✨ Feature request / Usulan fitur
+description: Suggest an idea or improvement. / Usulkan ide atau perbaikan.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Masalah yang ingin diselesaikan
+      description: What are you trying to do, and why is it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution / Usulan solusi
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / Alternatif yang sudah dicoba
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [API, Dashboard, Contacts / Kontak, Campaigns / Kampanye, Webhooks & events, Deployment, Docs / Dokumentasi, Other / Lainnya]
+  - type: checkboxes
+    id: policy
+    attributes:
+      label: Policy / Kebijakan
+      options:
+        - label: This is not a request for features meant to evade spam detection or bans (number rotation, spintax, device spoofing). / Ini bukan permintaan fitur untuk mengakali deteksi spam atau banned.
+          required: true

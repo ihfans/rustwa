@@ -1,0 +1,789 @@
+//! Konfigurasi RUSTWA.
+//!
+//! Sumber (urutan prioritas naik): default bawaan → file TOML (`--config` / `RUSTWA_CONFIG_FILE`)
+//! → variabel lingkungan `RUSTWA_*` (+ `DATABASE_URL`) → override dari flag CLI.
+//! Semua nilai divalidasi saat startup ([`Config::validate`]); konfigurasi tidak valid membuat
+//! proses gagal start dengan daftar masalah yang jelas.
+
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use figment::Figment;
+use figment::providers::{Env, Format, Serialized, Toml};
+use rustwa_core::SecretString;
+use rustwa_i18n::Locale;
+use serde::{Deserialize, Serialize};
+
+/// Prefiks variabel lingkungan.
+pub const ENV_PREFIX: &str = "RUSTWA_";
+
+/// Lingkungan eksekusi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Environment {
+    #[default]
+    Development,
+    Test,
+    Staging,
+    Production,
+}
+
+/// Mode proses: API saja, worker saja, atau keduanya.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    All,
+    Api,
+    Worker,
+}
+
+impl Mode {
+    pub fn runs_api(self) -> bool {
+        matches!(self, Mode::All | Mode::Api)
+    }
+    pub fn runs_worker(self) -> bool {
+        matches!(self, Mode::All | Mode::Worker)
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::All => "all",
+            Mode::Api => "api",
+            Mode::Worker => "worker",
+        }
+    }
+}
+
+/// Backend penyimpanan media.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StorageBackend {
+    #[default]
+    Local,
+    S3,
+}
+
+/// Format log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogFormat {
+    Json,
+    Pretty,
+}
+
+/// Konfigurasi lengkap. Nama field = nama env tanpa prefiks, huruf kecil
+/// (mis. `RUSTWA_WORKER_CONCURRENCY` → `worker_concurrency`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub env: Environment,
+    pub host: String,
+    pub port: u16,
+    pub mode: Mode,
+    pub public_url: Option<String>,
+    /// Izinkan `RUSTWA_PUBLIC_URL` non-HTTPS di production (flag `--insecure-allow-http`).
+    pub insecure_allow_http: bool,
+
+    pub database_url: Option<SecretString>,
+    /// File berisi password DB; disisipkan ke `DATABASE_URL` yang tidak memuat password.
+    pub database_password_file: Option<PathBuf>,
+    pub db_max_connections: u32,
+    pub db_acquire_timeout_secs: u64,
+    pub auto_migrate: bool,
+
+    pub log_level: String,
+    pub log_format: Option<LogFormat>,
+    pub metrics_enabled: bool,
+    /// Sajikan dokumentasi OpenAPI (`/docs`, `/openapi.json`).
+    pub docs_enabled: bool,
+
+    pub worker_concurrency: usize,
+    /// Daftar antrian yang diproses worker, dipisah koma.
+    pub worker_queues: String,
+
+    /// Direktori data lokal (satu-satunya lokasi tulis selain /tmp di container read-only).
+    pub data_dir: PathBuf,
+    pub storage_backend: StorageBackend,
+    pub storage_bucket: Option<String>,
+    /// File master key (KEK): 32 byte acak dalam base64. Wajib di production.
+    pub master_key_file: Option<PathBuf>,
+
+    pub default_locale: String,
+    pub default_timezone: String,
+    pub default_country: Option<String>,
+
+    /// Origin CORS yang diizinkan, dipisah koma. Kosong = hanya same-origin.
+    pub cors_allowed_origins: String,
+    pub request_timeout_secs: u64,
+    pub max_body_bytes: usize,
+    pub shutdown_grace_secs: u64,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            env: Environment::Development,
+            host: "127.0.0.1".into(),
+            port: 8080,
+            mode: Mode::All,
+            public_url: None,
+            insecure_allow_http: false,
+            database_url: None,
+            database_password_file: None,
+            db_max_connections: 10,
+            db_acquire_timeout_secs: 5,
+            auto_migrate: true,
+            log_level: "info".into(),
+            log_format: None,
+            metrics_enabled: true,
+            docs_enabled: true,
+            worker_concurrency: 8,
+            worker_queues: "default".into(),
+            data_dir: PathBuf::from("./data"),
+            storage_backend: StorageBackend::Local,
+            storage_bucket: None,
+            master_key_file: None,
+            default_locale: "en".into(),
+            default_timezone: "UTC".into(),
+            default_country: None,
+            cors_allowed_origins: String::new(),
+            request_timeout_secs: 30,
+            max_body_bytes: 1024 * 1024,
+            shutdown_grace_secs: 30,
+        }
+    }
+}
+
+/// Override dari CLI (hanya field yang `Some` yang diterapkan).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Overrides {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<Mode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub insecure_allow_http: Option<bool>,
+}
+
+/// Error konfigurasi.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("config file not found: {0}")]
+    FileNotFound(PathBuf),
+    #[error("failed to read configuration: {0}")]
+    Load(#[from] Box<figment::Error>),
+    #[error("invalid configuration:\n  - {}", .0.join("\n  - "))]
+    Invalid(Vec<String>),
+}
+
+impl Config {
+    /// Muat dari file (opsional) + env proses + override CLI, lalu validasi.
+    pub fn load(config_file: Option<PathBuf>, overrides: &Overrides) -> Result<Self, ConfigError> {
+        let config_file = config_file.or_else(|| {
+            std::env::var_os("RUSTWA_CONFIG_FILE")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        });
+        let mut figment = Figment::new();
+        if let Some(path) = config_file {
+            if !path.is_file() {
+                return Err(ConfigError::FileNotFound(path));
+            }
+            figment = figment.merge(Toml::file_exact(path));
+        }
+        figment = figment
+            .merge(
+                Env::raw()
+                    .only(&["DATABASE_URL"])
+                    .map(|_| "database_url".into()),
+            )
+            .merge(Env::prefixed(ENV_PREFIX).ignore(&["CONFIG_FILE"]))
+            .merge(Serialized::defaults(overrides));
+        Self::from_figment(&figment)
+    }
+
+    /// Ekstrak + validasi dari `Figment` (dipakai juga oleh test).
+    pub fn from_figment(figment: &Figment) -> Result<Self, ConfigError> {
+        let config: Config = figment.extract().map_err(Box::new)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Validasi semantik. Mengumpulkan semua masalah sekaligus.
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        let mut problems = Vec::new();
+
+        if self.host.parse::<IpAddr>().is_err() {
+            problems.push(format!(
+                "RUSTWA_HOST must be an IP address (got {:?})",
+                self.host
+            ));
+        }
+        if self.port == 0 {
+            problems.push("RUSTWA_PORT must be between 1 and 65535".into());
+        }
+
+        match self.public_url.as_deref().map(url::Url::parse) {
+            None if self.env == Environment::Production => {
+                problems.push("RUSTWA_PUBLIC_URL is required in production".into());
+            }
+            None => {}
+            Some(Err(e)) => problems.push(format!("RUSTWA_PUBLIC_URL is not a valid URL: {e}")),
+            Some(Ok(url)) => match url.scheme() {
+                "https" => {}
+                "http" if self.env != Environment::Production || self.insecure_allow_http => {}
+                "http" => problems.push(
+                    "RUSTWA_PUBLIC_URL must use https:// in production \
+                     (use --insecure-allow-http only if TLS is terminated elsewhere and you accept the risk)"
+                        .into(),
+                ),
+                other => problems.push(format!(
+                    "RUSTWA_PUBLIC_URL scheme must be http or https (got {other})"
+                )),
+            },
+        }
+
+        if let Some(db) = &self.database_url {
+            let url = db.expose();
+            if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
+                problems.push("DATABASE_URL must start with postgres:// or postgresql://".into());
+            }
+        }
+        if self.storage_backend == StorageBackend::S3
+            && self.storage_bucket.as_deref().is_none_or(str::is_empty)
+        {
+            problems
+                .push("RUSTWA_STORAGE_BUCKET is required when RUSTWA_STORAGE_BACKEND=s3".into());
+        }
+        if self.data_dir.as_os_str().is_empty() {
+            problems.push("RUSTWA_DATA_DIR must not be empty".into());
+        }
+        if self.is_production() && self.master_key_file.is_none() {
+            problems.push("RUSTWA_MASTER_KEY_FILE is required in production".into());
+        }
+        if !(1..=1000).contains(&self.db_max_connections) {
+            problems.push("RUSTWA_DB_MAX_CONNECTIONS must be between 1 and 1000".into());
+        }
+        if !(1..=300).contains(&self.db_acquire_timeout_secs) {
+            problems.push("RUSTWA_DB_ACQUIRE_TIMEOUT_SECS must be between 1 and 300".into());
+        }
+        if self.log_level.trim().is_empty() {
+            problems.push("RUSTWA_LOG_LEVEL must not be empty".into());
+        }
+        if !(1..=1024).contains(&self.worker_concurrency) {
+            problems.push("RUSTWA_WORKER_CONCURRENCY must be between 1 and 1024".into());
+        }
+        let queues = self.worker_queues();
+        if queues.is_empty() {
+            problems.push("RUSTWA_WORKER_QUEUES must list at least one queue".into());
+        }
+        if queues.iter().any(|q| !is_valid_queue_name(q)) {
+            problems.push("RUSTWA_WORKER_QUEUES entries must match [a-z0-9_.-]{1,64}".into());
+        }
+        if self.default_locale.parse::<Locale>().is_err() {
+            problems.push(format!(
+                "RUSTWA_DEFAULT_LOCALE must be one of: en, id (got {:?})",
+                self.default_locale
+            ));
+        }
+        for origin in self.cors_origins() {
+            if origin == "*" {
+                problems.push(
+                    "RUSTWA_CORS_ALLOWED_ORIGINS must list explicit origins, '*' is not allowed"
+                        .into(),
+                );
+                continue;
+            }
+            match url::Url::parse(&origin) {
+                Ok(u)
+                    if matches!(u.scheme(), "http" | "https")
+                        && u.path() == "/"
+                        && u.query().is_none() => {}
+                _ => problems.push(format!(
+                    "RUSTWA_CORS_ALLOWED_ORIGINS entry {origin:?} must be an origin like https://app.example.com"
+                )),
+            }
+        }
+        if !(1..=3600).contains(&self.request_timeout_secs) {
+            problems.push("RUSTWA_REQUEST_TIMEOUT_SECS must be between 1 and 3600".into());
+        }
+        if !(1024..=100 * 1024 * 1024).contains(&self.max_body_bytes) {
+            problems.push("RUSTWA_MAX_BODY_BYTES must be between 1024 and 104857600".into());
+        }
+        if !(1..=600).contains(&self.shutdown_grace_secs) {
+            problems.push("RUSTWA_SHUTDOWN_GRACE_SECS must be between 1 and 600".into());
+        }
+
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(ConfigError::Invalid(problems))
+        }
+    }
+
+    /// Peringatan non-fatal yang sebaiknya dicatat saat startup.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.insecure_allow_http
+            && self
+                .public_url
+                .as_deref()
+                .is_some_and(|u| u.starts_with("http://"))
+        {
+            out.push(
+                "running with --insecure-allow-http: public URL is not HTTPS; credentials may be exposed in transit"
+                    .into(),
+            );
+        }
+        if self
+            .host
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_unspecified())
+        {
+            out.push(format!(
+                "listening on all interfaces ({}); make sure a firewall/reverse proxy protects this port",
+                self.host
+            ));
+        }
+        if self.env != Environment::Production && self.public_url.is_none() {
+            out.push("RUSTWA_PUBLIC_URL is not set (fine for local development)".into());
+        }
+        out
+    }
+
+    /// URL database efektif (wajib untuk perintah yang memakai DB). Bila
+    /// `RUSTWA_DATABASE_PASSWORD_FILE` diatur, password dibaca dari file dan disisipkan
+    /// ke URL (URL tidak boleh sudah memuat password).
+    pub fn require_database_url(&self) -> Result<SecretString, ConfigError> {
+        let invalid = |m: String| ConfigError::Invalid(vec![m]);
+        let base = self
+            .database_url
+            .as_ref()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| invalid("DATABASE_URL is required".into()))?;
+        let Some(path) = &self.database_password_file else {
+            return Ok(base.clone());
+        };
+        let password = std::fs::read_to_string(path).map_err(|e| {
+            invalid(format!(
+                "cannot read RUSTWA_DATABASE_PASSWORD_FILE {}: {e}",
+                path.display()
+            ))
+        })?;
+        let password = password.trim_end_matches(['\r', '\n']);
+        if password.is_empty() {
+            return Err(invalid("RUSTWA_DATABASE_PASSWORD_FILE is empty".into()));
+        }
+        let mut url = url::Url::parse(base.expose())
+            .map_err(|_| invalid("DATABASE_URL is not a valid URL".into()))?;
+        if url.password().is_some() {
+            return Err(invalid(
+                "DATABASE_URL already contains a password; remove it or unset RUSTWA_DATABASE_PASSWORD_FILE"
+                    .into(),
+            ));
+        }
+        if url.username().is_empty() {
+            return Err(invalid(
+                "DATABASE_URL must contain a username when RUSTWA_DATABASE_PASSWORD_FILE is used"
+                    .into(),
+            ));
+        }
+        url.set_password(Some(password))
+            .map_err(|()| invalid("cannot set password on DATABASE_URL".into()))?;
+        Ok(SecretString::new(String::from(url)))
+    }
+
+    /// Validasi file secret (dibaca dari disk) — dipanggil saat startup `serve`.
+    /// Mengembalikan peringatan non-fatal (mis. izin file terlalu longgar).
+    pub fn validate_secret_files(&self) -> Result<Vec<String>, ConfigError> {
+        let mut warnings = Vec::new();
+        if let Some(path) = &self.master_key_file {
+            warnings
+                .extend(check_master_key_file(path).map_err(|m| ConfigError::Invalid(vec![m]))?);
+        }
+        if let Some(path) = &self.database_password_file {
+            warnings.extend(
+                check_permissions(path, "RUSTWA_DATABASE_PASSWORD_FILE")
+                    .map_err(|m| ConfigError::Invalid(vec![m]))?,
+            );
+        }
+        Ok(warnings)
+    }
+
+    pub fn is_production(&self) -> bool {
+        self.env == Environment::Production
+    }
+
+    /// Alamat bind. Hanya valid setelah [`Config::validate`] lolos.
+    pub fn bind_addr(&self) -> SocketAddr {
+        let ip = self
+            .host
+            .parse::<IpAddr>()
+            .unwrap_or(IpAddr::from([127, 0, 0, 1]));
+        SocketAddr::new(ip, self.port)
+    }
+
+    /// Format log efektif: JSON di production, pretty di lainnya (kecuali diatur eksplisit).
+    pub fn effective_log_format(&self) -> LogFormat {
+        self.log_format.unwrap_or(if self.is_production() {
+            LogFormat::Json
+        } else {
+            LogFormat::Pretty
+        })
+    }
+
+    pub fn default_locale(&self) -> Locale {
+        self.default_locale.parse().unwrap_or_default()
+    }
+
+    /// Apakah URL publik memakai HTTPS (untuk HSTS & cookie `Secure`).
+    pub fn public_url_is_https(&self) -> bool {
+        self.public_url
+            .as_deref()
+            .is_some_and(|u| u.starts_with("https://"))
+    }
+
+    pub fn cors_origins(&self) -> Vec<String> {
+        split_list(&self.cors_allowed_origins)
+            .map(|s| s.trim_end_matches('/').to_owned())
+            .collect()
+    }
+
+    pub fn worker_queues(&self) -> Vec<String> {
+        split_list(&self.worker_queues).map(str::to_owned).collect()
+    }
+
+    pub fn request_timeout(&self) -> Duration {
+        Duration::from_secs(self.request_timeout_secs)
+    }
+
+    pub fn shutdown_grace(&self) -> Duration {
+        Duration::from_secs(self.shutdown_grace_secs)
+    }
+
+    pub fn db_acquire_timeout(&self) -> Duration {
+        Duration::from_secs(self.db_acquire_timeout_secs)
+    }
+}
+
+/// Validasi file master key: base64 (standar) yang ter-decode menjadi tepat 32 byte.
+pub fn check_master_key_file(path: &std::path::Path) -> Result<Vec<String>, String> {
+    use base64::Engine as _;
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read RUSTWA_MASTER_KEY_FILE {}: {e}", path.display()))?;
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(content.trim())
+        .map_err(|_| {
+            "RUSTWA_MASTER_KEY_FILE must contain base64 (generate with: openssl rand -base64 32)"
+                .to_owned()
+        })?;
+    if decoded.len() != 32 {
+        return Err(format!(
+            "RUSTWA_MASTER_KEY_FILE must decode to exactly 32 bytes (got {})",
+            decoded.len()
+        ));
+    }
+    check_permissions(path, "RUSTWA_MASTER_KEY_FILE")
+}
+
+/// Cek izin file secret (Unix). World-writable = error; dapat dibaca grup/lainnya = peringatan
+/// (Docker Compose non-swarm butuh 0644 agar UID container bisa membaca bind mount).
+#[cfg(unix)]
+fn check_permissions(path: &std::path::Path, name: &str) -> Result<Vec<String>, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(path)
+        .map_err(|e| format!("cannot stat {name} {}: {e}", path.display()))?
+        .permissions()
+        .mode();
+    if mode & 0o002 != 0 {
+        return Err(format!(
+            "{name} {} must not be world-writable",
+            path.display()
+        ));
+    }
+    if mode & 0o077 != 0 {
+        return Ok(vec![format!(
+            "{name} {} is readable by group/others (mode {:o}); prefer 0400/0600",
+            path.display(),
+            mode & 0o777
+        )]);
+    }
+    Ok(Vec::new())
+}
+
+#[cfg(not(unix))]
+fn check_permissions(_path: &std::path::Path, _name: &str) -> Result<Vec<String>, String> {
+    Ok(Vec::new())
+}
+
+fn split_list(s: &str) -> impl Iterator<Item = &str> {
+    s.split(',').map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// Nama antrian valid: `[a-z0-9_.-]{1,64}`.
+pub fn is_valid_queue_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
+        })
+}
+
+#[cfg(test)]
+// `figment::Jail` memakai `figment::Error` (besar) sebagai tipe error closure.
+#[allow(clippy::result_large_err)]
+mod tests {
+    use super::*;
+    use figment::Jail;
+
+    fn load_in_jail() -> Result<Config, ConfigError> {
+        Config::load(None, &Overrides::default())
+    }
+
+    fn problems(err: ConfigError) -> Vec<String> {
+        match err {
+            ConfigError::Invalid(p) => p,
+            other => panic!("unexpected error: {other}"),
+        }
+    }
+
+    #[test]
+    fn defaults_are_secure_and_valid() {
+        let c = Config::default();
+        c.validate().unwrap();
+        assert_eq!(c.host, "127.0.0.1");
+        assert_eq!(c.port, 8080);
+        assert_eq!(c.mode, Mode::All);
+        assert_eq!(c.bind_addr().to_string(), "127.0.0.1:8080");
+        assert_eq!(c.effective_log_format(), LogFormat::Pretty);
+    }
+
+    #[test]
+    fn loads_from_env() {
+        Jail::expect_with(|jail| {
+            jail.set_env("RUSTWA_PORT", "9090");
+            jail.set_env("RUSTWA_MODE", "worker");
+            jail.set_env("RUSTWA_METRICS_ENABLED", "false");
+            jail.set_env("RUSTWA_WORKER_CONCURRENCY", "3");
+            jail.set_env("DATABASE_URL", "postgres://u:secret@localhost/db");
+            let c = load_in_jail().unwrap();
+            assert_eq!(c.port, 9090);
+            assert_eq!(c.mode, Mode::Worker);
+            assert!(!c.metrics_enabled);
+            assert_eq!(c.worker_concurrency, 3);
+            assert_eq!(
+                c.require_database_url().unwrap().expose(),
+                "postgres://u:secret@localhost/db"
+            );
+            // Debug tidak membocorkan password.
+            assert!(!format!("{c:?}").contains("secret"));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn file_then_env_then_overrides() {
+        Jail::expect_with(|jail| {
+            jail.create_file(
+                "rustwa.toml",
+                "port = 7000\nhost = \"0.0.0.0\"\nlog_level = \"debug\"",
+            )?;
+            jail.set_env("RUSTWA_PORT", "7001");
+            let overrides = Overrides {
+                mode: Some(Mode::Api),
+                ..Default::default()
+            };
+            let c = Config::load(Some("rustwa.toml".into()), &overrides).unwrap();
+            assert_eq!(c.port, 7001);
+            assert_eq!(c.host, "0.0.0.0");
+            assert_eq!(c.log_level, "debug");
+            assert_eq!(c.mode, Mode::Api);
+            assert!(c.warnings().iter().any(|w| w.contains("all interfaces")));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn missing_config_file_is_error() {
+        Jail::expect_with(|_| {
+            let err = Config::load(Some("missing.toml".into()), &Overrides::default()).unwrap_err();
+            assert!(matches!(err, ConfigError::FileNotFound(_)));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn production_requires_https_public_url() {
+        Jail::expect_with(|jail| {
+            jail.set_env("RUSTWA_ENV", "production");
+            let p = problems(load_in_jail().unwrap_err());
+            assert!(
+                p.iter()
+                    .any(|m| m.contains("RUSTWA_PUBLIC_URL is required in production"))
+            );
+            assert!(
+                p.iter()
+                    .any(|m| m.contains("RUSTWA_MASTER_KEY_FILE is required"))
+            );
+            jail.set_env("RUSTWA_MASTER_KEY_FILE", "/run/secrets/master_key");
+
+            jail.set_env("RUSTWA_PUBLIC_URL", "http://wa.example.com");
+            let p = problems(load_in_jail().unwrap_err());
+            assert!(p.iter().any(|m| m.contains("must use https://")));
+
+            // Flag eksplisit mengizinkan, dengan peringatan.
+            let overrides = Overrides {
+                insecure_allow_http: Some(true),
+                ..Default::default()
+            };
+            let c = Config::load(None, &overrides).unwrap();
+            assert!(c.warnings().iter().any(|w| w.contains("insecure")));
+            assert_eq!(c.effective_log_format(), LogFormat::Json);
+
+            jail.set_env("RUSTWA_PUBLIC_URL", "https://wa.example.com");
+            let c = load_in_jail().unwrap();
+            assert!(c.public_url_is_https());
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn collects_multiple_problems() {
+        Jail::expect_with(|jail| {
+            jail.set_env("RUSTWA_HOST", "not-an-ip");
+            jail.set_env("RUSTWA_WORKER_CONCURRENCY", "0");
+            jail.set_env("RUSTWA_DEFAULT_LOCALE", "fr");
+            jail.set_env(
+                "RUSTWA_CORS_ALLOWED_ORIGINS",
+                "*, https://ok.example.com, ftp://x/y",
+            );
+            jail.set_env("DATABASE_URL", "mysql://x");
+            let p = problems(load_in_jail().unwrap_err());
+            assert!(p.iter().any(|m| m.contains("RUSTWA_HOST")));
+            assert!(p.iter().any(|m| m.contains("RUSTWA_WORKER_CONCURRENCY")));
+            assert!(p.iter().any(|m| m.contains("RUSTWA_DEFAULT_LOCALE")));
+            assert!(p.iter().any(|m| m.contains("'*'")));
+            assert!(p.iter().any(|m| m.contains("ftp://x/y")));
+            assert!(p.iter().any(|m| m.contains("DATABASE_URL")));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn invalid_type_is_load_error() {
+        Jail::expect_with(|jail| {
+            jail.set_env("RUSTWA_PORT", "eighty");
+            assert!(matches!(load_in_jail().unwrap_err(), ConfigError::Load(_)));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn list_helpers() {
+        let c = Config {
+            cors_allowed_origins: " https://a.example.com/ ,https://b.example.com,, ".into(),
+            worker_queues: "default, messages".into(),
+            ..Config::default()
+        };
+        assert_eq!(
+            c.cors_origins(),
+            vec!["https://a.example.com", "https://b.example.com"]
+        );
+        assert_eq!(c.worker_queues(), vec!["default", "messages"]);
+        assert!(is_valid_queue_name("messages.otp"));
+        assert!(!is_valid_queue_name("Bad Queue"));
+    }
+
+    #[test]
+    fn database_password_file_is_injected() {
+        let dir = tempfile::tempdir().unwrap();
+        let pw = dir.path().join("pw");
+        std::fs::write(&pw, "p@ss word/x\n").unwrap();
+        let mut c = Config {
+            database_url: Some("postgres://rustwa_app@db:5432/rustwa".into()),
+            database_password_file: Some(pw.clone()),
+            ..Config::default()
+        };
+        let url = c.require_database_url().unwrap();
+        assert_eq!(
+            url.expose(),
+            "postgres://rustwa_app:p%40ss%20word%2Fx@db:5432/rustwa" // gitleaks:allow (test fixture)
+        );
+
+        c.database_url = Some("postgres://u:already@db/rustwa".into()); // gitleaks:allow (test fixture)
+        assert!(c.require_database_url().is_err());
+        c.database_url = Some("postgres://db/rustwa".into());
+        assert!(c.require_database_url().is_err());
+        c.database_password_file = Some(dir.path().join("missing"));
+        assert!(c.require_database_url().is_err());
+        c.database_password_file = None;
+        assert_eq!(
+            c.require_database_url().unwrap().expose(),
+            "postgres://db/rustwa"
+        );
+        c.database_url = None;
+        assert!(c.require_database_url().is_err());
+    }
+
+    #[test]
+    fn master_key_file_validation() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let key = dir.path().join("master_key");
+        // 32 byte nol dalam base64.
+        std::fs::write(&key, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n").unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(check_master_key_file(&key).unwrap().is_empty());
+
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(check_master_key_file(&key).unwrap().len(), 1);
+
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(check_master_key_file(&key).is_err());
+
+        std::fs::write(&key, "c2hvcnQ=").unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(
+            check_master_key_file(&key)
+                .unwrap_err()
+                .contains("32 bytes")
+        );
+        std::fs::write(&key, "not base64 !!!").unwrap();
+        assert!(check_master_key_file(&key).is_err());
+        assert!(check_master_key_file(&dir.path().join("nope")).is_err());
+
+        let c = Config {
+            master_key_file: Some(dir.path().join("nope")),
+            ..Config::default()
+        };
+        assert!(c.validate_secret_files().is_err());
+    }
+
+    #[test]
+    fn storage_backend_s3_requires_bucket() {
+        Jail::expect_with(|jail| {
+            jail.set_env("RUSTWA_STORAGE_BACKEND", "s3");
+            let p = problems(load_in_jail().unwrap_err());
+            assert!(p.iter().any(|m| m.contains("RUSTWA_STORAGE_BUCKET")));
+            jail.set_env("RUSTWA_STORAGE_BUCKET", "media");
+            jail.set_env("RUSTWA_DATA_DIR", "/var/lib/rustwa");
+            let c = load_in_jail().unwrap();
+            assert_eq!(c.storage_backend, StorageBackend::S3);
+            assert_eq!(c.data_dir, PathBuf::from("/var/lib/rustwa"));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn serialized_config_redacts_secrets() {
+        let c = Config {
+            database_url: Some("postgres://u:topsecret@h/db".into()),
+            ..Config::default()
+        };
+        let json = serde_json::to_string(&c).unwrap();
+        assert!(!json.contains("topsecret"));
+    }
+}

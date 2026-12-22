@@ -1,0 +1,213 @@
+# RUSTWA — Docker Compose (deployment self-hosted dengan default aman)
+#
+# Isi: server RUSTWA (api + worker + dashboard), PostgreSQL 16, dan
+# reverse proxy Caddy opsional (profile "caddy").
+#
+# Langkah pertama (sekali):
+#   ./deploy/compose/init-secrets.sh          # buat file secret di deploy/compose/secrets/
+#   docker compose -f deploy/compose/docker-compose.yml up -d --build
+#   # dengan TLS otomatis via Caddy:
+#   RUSTWA_DOMAIN=wa.example.com RUSTWA_PUBLIC_URL=https://wa.example.com \
+#     docker compose -f deploy/compose/docker-compose.yml --profile caddy up -d
+#
+# Prinsip keamanan:
+#   - PostgreSQL TIDAK mengekspos port ke host dan berada di jaringan internal.
+#   - Server hanya di-publish ke 127.0.0.1 di host.
+#   - Secret lewat file (Docker secrets), bukan environment variable.
+#   - Migrasi berjalan sebagai rustwa_migrator di container terpisah; proses
+#     aplikasi hanya memegang kredensial rustwa_app (DML saja, tunduk RLS).
+#   - Root filesystem read-only, cap_drop ALL, no-new-privileges, batas resource.
+
+name: rustwa
+
+# Build di-anchor ke kedua service (migrate & server) agar `up --build` tidak
+# mencoba pull "rustwa:local"; build kedua memakai cache BuildKit.
+x-rustwa-image: &rustwa-image
+  image: ${RUSTWA_IMAGE:-rustwa:local}
+  build:
+    context: ../..
+    dockerfile: deploy/docker/Dockerfile
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  init: false
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-rustwa-env: &rustwa-env
+  RUSTWA_ENV: ${RUSTWA_ENV:-production}
+  # Di dalam container listener harus 0.0.0.0; eksposur host dibatasi di "ports".
+  RUSTWA_HOST: 0.0.0.0
+  RUSTWA_PORT: 8080
+  RUSTWA_PUBLIC_URL: ${RUSTWA_PUBLIC_URL:-https://localhost}
+  RUSTWA_MASTER_KEY_FILE: /run/secrets/master_key
+  RUSTWA_DATA_DIR: /var/lib/rustwa
+  RUSTWA_STORAGE_BACKEND: ${RUSTWA_STORAGE_BACKEND:-local}
+  RUSTWA_LOG_LEVEL: ${RUSTWA_LOG_LEVEL:-info}
+  RUSTWA_LOG_FORMAT: json
+  RUSTWA_METRICS_ENABLED: ${RUSTWA_METRICS_ENABLED:-true}
+  RUSTWA_WORKER_CONCURRENCY: ${RUSTWA_WORKER_CONCURRENCY:-8}
+  RUSTWA_DEFAULT_LOCALE: ${RUSTWA_DEFAULT_LOCALE:-id}
+  RUSTWA_DEFAULT_TIMEZONE: ${RUSTWA_DEFAULT_TIMEZONE:-Asia/Jakarta}
+  RUSTWA_DEFAULT_COUNTRY: ${RUSTWA_DEFAULT_COUNTRY:-ID}
+  TZ: UTC
+
+services:
+  postgres:
+    image: postgres:16-trixie@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
+    restart: unless-stopped
+    <<: *hardening
+    # Entrypoint resmi butuh capability ini untuk chown data dir lalu turun ke user postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    shm_size: 256m
+    environment:
+      POSTGRES_DB: rustwa
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=peer --data-checksums"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - db_superuser_password
+      - db_migrator_password
+      - db_app_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Dijalankan sekali saat inisialisasi volume kosong: membuat role terpisah.
+      - ../postgres/roles.sql:/rustwa/roles.sql:ro
+      - ../postgres/init/10-rustwa-roles.sh:/docker-entrypoint-initdb.d/10-rustwa-roles.sh:ro
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+      - /tmp
+    # Sengaja TIDAK ada "ports:" — PostgreSQL hanya bisa dijangkau dari jaringan internal.
+    networks: [db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rustwa -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1g
+
+  # Migrasi one-shot dengan role DDL; selesai sebelum server start.
+  rustwa-migrate:
+    <<: [*rustwa-image, *hardening]
+    command: ["migrate"]
+    restart: "no"
+    user: "10001:10001"
+    environment:
+      <<: *rustwa-env
+      DATABASE_URL: postgres://rustwa_migrator@postgres:5432/rustwa?sslmode=disable
+      RUSTWA_DATABASE_PASSWORD_FILE: /run/secrets/db_migrator_password
+    secrets:
+      - master_key
+      - db_migrator_password
+    tmpfs:
+      - /tmp
+    networks: [db]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  rustwa:
+    <<: [*rustwa-image, *hardening]
+    command: ["serve", "--mode", "${RUSTWA_MODE:-all}"]
+    restart: unless-stopped
+    user: "10001:10001"
+    environment:
+      <<: *rustwa-env
+      RUSTWA_MODE: ${RUSTWA_MODE:-all}
+      # rustwa_app tidak punya hak DDL; migrasi dijalankan service rustwa-migrate.
+      RUSTWA_AUTO_MIGRATE: "false"
+      DATABASE_URL: postgres://rustwa_app@postgres:5432/rustwa?sslmode=disable
+      RUSTWA_DATABASE_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets:
+      - master_key
+      - db_app_password
+    volumes:
+      - rustwa-data:/var/lib/rustwa
+    tmpfs:
+      - /tmp:size=64m
+    ports:
+      # Hanya loopback host. Akses publik lewat Caddy (profile "caddy") atau proxy lain.
+      - "127.0.0.1:${RUSTWA_HOST_PORT:-8080}:8080"
+    networks: [db, edge]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/rustwa-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustwa-migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 1g
+          pids: 512
+
+  caddy:
+    profiles: [caddy]
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    <<: *hardening
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      RUSTWA_DOMAIN: ${RUSTWA_DOMAIN:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp
+    networks: [edge]
+    depends_on:
+      rustwa:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 256m
+
+networks:
+  # Jaringan internal: tanpa akses keluar, hanya postgres <-> rustwa.
+  db:
+    internal: true
+  # Jaringan keluar: rustwa ke provider/webhook, caddy ke rustwa.
+  edge: {}
+
+volumes:
+  pgdata: {}
+  rustwa-data: {}
+  caddy-data: {}
+  caddy-config: {}
+
+secrets:
+  master_key:
+    file: ./secrets/master_key
+  db_superuser_password:
+    file: ./secrets/db_superuser_password
+  db_migrator_password:
+    file: ./secrets/db_migrator_password
+  db_app_password:
+    file: ./secrets/db_app_password

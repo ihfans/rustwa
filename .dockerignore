@@ -1,0 +1,28 @@
+# Konteks build Docker RUSTWA — kecualikan semua yang tidak dibutuhkan
+# dan semua yang berpotensi berisi secret.
+.git
+.github
+**/target
+**/node_modules
+web/dist
+**/.DS_Store
+**/*.local
+
+# Secret & data lokal — JANGAN pernah masuk image
+.env
+.env.*
+!.env.example
+/data
+**/*.pem
+**/*.key
+**/master_key*
+deploy/compose/secrets
+
+# Dokumen & artefak non-build (build tidak membutuhkan file .md atau gambar di root)
+docs
+*.md
+!README.md
+/*.png
+tests/e2e/**/playwright-report
+coverage
+**/coverage

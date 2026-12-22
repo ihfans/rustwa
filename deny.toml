@@ -1,0 +1,106 @@
+# cargo-deny — kebijakan dependensi RUSTWA (advisory, lisensi, larangan crate, sumber)
+# Format: cargo-deny >= 0.18 (diuji dengan 0.20.2).
+# Jalankan: cargo deny check            (semua)
+#           cargo deny check licenses   (lisensi saja)
+
+[graph]
+# Target distribusi resmi (binary musl statis + target dev umum).
+targets = [
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+all-features = true
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+# -----------------------------------------------------------------------------
+# Advisories (RustSec). Sejak cargo-deny 0.18 kerentanan SELALU error;
+# setiap pengecualian wajib punya `reason` + tautan issue pelacakan.
+# -----------------------------------------------------------------------------
+[advisories]
+db-urls = ["https://github.com/rustsec/advisory-db"]
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = [
+    # { id = "RUSTSEC-0000-0000", reason = "alasan + link issue; tinjau ulang sebelum <tanggal>" },
+]
+
+# -----------------------------------------------------------------------------
+# Lisensi — allowlist lisensi permisif agar binary tetap bisa didistribusikan
+# (termasuk white-label). Copyleft kuat (GPL/AGPL/LGPL/SSPL/EUPL dll.)
+# otomatis ditolak karena tidak ada di allowlist.
+# -----------------------------------------------------------------------------
+[licenses]
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    # MPL-2.0: copyleft per-file (lemah) — boleh dipakai tanpa memodifikasi file
+    # sumbernya; modifikasi file MPL wajib dipublikasikan.
+    "MPL-2.0",
+    # webpki-roots / webpki-root-certs (data sertifikat Mozilla).
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.93
+# Allowlist sengaja lebih luas dari pohon dependensi saat ini.
+unused-allowed-license = "allow"
+exceptions = [
+    # Contoh: { allow = ["OpenSSL"], crate = "ring" },
+]
+
+# Crate workspace sendiri (publish = false, lisensi kustom via license-file)
+# tidak dinilai terhadap allowlist.
+[licenses.private]
+ignore = true
+registries = []
+
+# -----------------------------------------------------------------------------
+# Bans
+# -----------------------------------------------------------------------------
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependency internal workspace boleh tanpa versi.
+allow-wildcard-paths = true
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = []
+deny = [
+    # OpenSSL dilarang: TLS memakai rustls agar binary musl tetap statis.
+    { crate = "openssl", reason = "gunakan rustls" },
+    { crate = "openssl-sys", reason = "gunakan rustls" },
+    { crate = "native-tls", reason = "gunakan rustls" },
+]
+skip = []
+skip-tree = []
+
+# -----------------------------------------------------------------------------
+# Sumber — hanya crates.io. Git dependency butuh allowlist eksplisit + review.
+# -----------------------------------------------------------------------------
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = [
+    # Contoh (wajib review dua orang):
+    # "https://github.com/<org>/<repo>",
+]
+
+[sources.allow-org]
+github = []
+gitlab = []
+bitbucket = []

@@ -1,0 +1,80 @@
+//! State aplikasi bersama untuk handler.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use metrics_exporter_prometheus::PrometheusHandle;
+use rustwa_config::Config;
+use rustwa_storage::PgPool;
+
+/// Informasi build (diisi oleh binary dari env saat kompilasi).
+#[derive(Debug, Clone, Default)]
+pub struct BuildInfo {
+    pub version: &'static str,
+    pub commit: Option<&'static str>,
+    pub build_date: Option<&'static str>,
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    pool: PgPool,
+    config: Arc<Config>,
+    metrics: Option<PrometheusHandle>,
+    build: BuildInfo,
+    started_at: Instant,
+    setup_completed: AtomicBool,
+}
+
+impl AppState {
+    pub fn new(
+        pool: PgPool,
+        config: Arc<Config>,
+        metrics: Option<PrometheusHandle>,
+        build: BuildInfo,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                pool,
+                config,
+                metrics,
+                build,
+                started_at: Instant::now(),
+                setup_completed: AtomicBool::new(false),
+            }),
+        }
+    }
+
+    pub fn pool(&self) -> &PgPool {
+        &self.inner.pool
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.inner.config
+    }
+
+    pub fn metrics(&self) -> Option<&PrometheusHandle> {
+        self.inner.metrics.as_ref()
+    }
+
+    pub fn build(&self) -> &BuildInfo {
+        &self.inner.build
+    }
+
+    pub fn uptime_secs(&self) -> u64 {
+        self.inner.started_at.elapsed().as_secs()
+    }
+
+    /// Cache status setup selesai (status tidak pernah kembali ke belum-setup).
+    pub fn setup_completed_cached(&self) -> bool {
+        self.inner.setup_completed.load(Ordering::Relaxed)
+    }
+
+    pub fn mark_setup_completed(&self) {
+        self.inner.setup_completed.store(true, Ordering::Relaxed);
+    }
+}

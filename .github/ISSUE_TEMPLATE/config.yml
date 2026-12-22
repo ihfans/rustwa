@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions & ideas / Tanya & diskusi
+    url: https://github.com/ihfans/rustwa/discussions
+    about: Ask questions, share ideas, show what you built. / Tanya jawab, ide, dan pamer hasil.
+  - name: 🔒 Report a security vulnerability / Laporkan celah keamanan
+    url: https://github.com/ihfans/rustwa/security/advisories/new
+    about: Please report vulnerabilities privately — never in a public issue. / Laporkan secara privat, jangan di issue publik.

@@ -1,0 +1,51 @@
+name: 🐞 Bug report / Laporan bug
+description: Something is not working as expected. / Ada yang tidak berjalan sesuai harapan.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! English or Bahasa Indonesia are both welcome.
+        Terima kasih sudah melapor! Boleh pakai Bahasa Indonesia atau English.
+        **Do not include API keys, phone numbers, or message content. / Jangan sertakan API key, nomor telepon, atau isi pesan.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Apa yang terjadi?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / Seharusnya bagaimana?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Langkah untuk mereproduksi
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / Versi
+      description: Output of `GET /v1/version` or the release tag.
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: Deployment
+      options: [Docker / Compose, Single binary, systemd, Kubernetes, Other / Lainnya]
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options: [Sandbox, Official Cloud API, Web (unofficial), Not related / Tidak terkait]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (redacted) / Log (sudah disensor)
+      render: shell

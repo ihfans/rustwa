@@ -1,0 +1,80 @@
+# Dependabot — 7-day cooldown on new versions so freshly published (possibly
+# compromised) releases are not pulled in immediately.
+# Security updates (Dependabot security updates) are not subject to the cooldown.
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    labels: [dependencies, rust]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      rust-patch:
+        update-types: [patch]
+    # Critical dependencies are pinned and upgraded manually with two-person review.
+    ignore:
+      - dependency-name: whatsapp-rust
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    labels: [dependencies, web]
+    commit-message:
+      prefix: "chore(deps-web)"
+    groups:
+      web-patch:
+        update-types: [patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    labels: [dependencies, ci]
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /deploy/docker
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: docker-compose
+    directory: /deploy/compose
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    cooldown:
+      default-days: 7
+    labels: [dependencies, docker]
+    commit-message:
+      prefix: "chore(docker)"

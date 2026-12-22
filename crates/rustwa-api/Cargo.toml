@@ -1,0 +1,40 @@
+[package]
+name = "rustwa-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-config.workspace = true
+rustwa-i18n.workspace = true
+rustwa-observability.workspace = true
+rustwa-storage.workspace = true
+axum.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
+rust-embed.workspace = true
+mime_guess.workspace = true
+utoipa.workspace = true
+utoipa-scalar.workspace = true
+time.workspace = true
+hex.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+rustwa-storage = { workspace = true, features = ["test-support"] }
+http-body-util.workspace = true
+tower.workspace = true

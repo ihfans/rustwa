@@ -1,0 +1,60 @@
+RUSTWA (codename)
+Copyright (c) 2026 SumberDev — https://sumberdev.com
+
+This product is distributed under the SumberDev Attribution License v1.0
+(DRAFT, see LICENSE). Commercial use requires the visible "by:sumberdev"
+badge linking to https://sumberdev.com unless a White-label License applies.
+
+"WhatsApp" is a trademark of WhatsApp LLC / Meta Platforms, Inc. This project
+is independent and is not affiliated with, endorsed by, or approved by
+WhatsApp or Meta.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY NOTICES
+--------------------------------------------------------------------------------
+
+STATUS: INCOMPLETE. This file will be completed (and, for releases, generated
+from the SBOM / `cargo about` / `cargo deny list` plus the web lockfile) before
+the first public release. Every distributed binary and container image must
+ship this file with the full list of third-party components and their license
+texts.
+
+License policy for distributed binaries (enforced by cargo-deny):
+  Allowed : MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib,
+            Unicode-3.0, MPL-2.0 (file-level)
+  Rejected: GPL-*, AGPL-*, and any license without review
+
+Policy: no code is copied from AGPL-licensed projects (e.g. oqva-digital/ruwa)
+or from projects used only as feature references (Evolution API, WAHA, GOWA,
+Baileys, whatsmeow). See CONTRIBUTING.md.
+
+Components planned or in use (to be completed with exact versions):
+
+  Rust ecosystem (crates.io)
+  - tokio, axum, tower, tower-http, hyper ........ MIT
+  - sqlx .......................................... MIT OR Apache-2.0
+  - serde, serde_json ............................. MIT OR Apache-2.0
+  - tracing, tracing-subscriber ................... MIT
+  - utoipa ........................................ MIT OR Apache-2.0
+  - clap, thiserror, anyhow, uuid ................. MIT OR Apache-2.0
+  - rustls ........................................ Apache-2.0 OR ISC OR MIT
+  - rust-embed .................................... MIT
+
+  Frontend (npm)
+  - react, react-dom .............................. MIT
+  - @tanstack/react-router, @tanstack/react-query . MIT
+  - tailwindcss ................................... MIT
+  - shadcn/ui (copied component source) ........... MIT
+  - i18next, react-i18next ........................ MIT
+
+  Optional / future (Phase 5, behind a Cargo feature flag)
+  - whatsapp-rust (oxidezap/whatsapp-rust) ........ MIT
+      Copyright (c) 2025 João Lucas de Oliveira Lopes
+    and its sibling crates (wacore, wacore-binary, wacore-noise, waproto,
+    wacore-appstate: MIT; waproto: "MIT AND Apache-2.0";
+    wacore-libsignal: "MIT AND BSD-3-Clause", which contains curve25519 code
+    Copyright (c) 2016-2021 isis agora lovecruft and Henry de Valence).
+    Full notices must be reproduced if this provider is shipped.
+    See docs/adr/0008-whatsapp-rust-evaluation.md.
+
+--------------------------------------------------------------------------------

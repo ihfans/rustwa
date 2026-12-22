@@ -1,0 +1,132 @@
+{
+  "common": {
+    "appName": "RUSTWA",
+    "skipToContent": "Skip to main content",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "loading": "Loading…",
+    "retry": "Try again",
+    "opensInNewTab": "(opens in a new tab)",
+    "poweredByLabel": "Built by SumberDev"
+  },
+  "theme": {
+    "toggle": "Toggle theme",
+    "switchToDark": "Switch to dark theme",
+    "switchToLight": "Switch to light theme"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "id": "Bahasa Indonesia"
+  },
+  "comingSoon": {
+    "title": "Coming soon",
+    "description": "The {{module}} module is not available yet. It will be built in a later development phase."
+  },
+  "nav": {
+    "main": "Main navigation",
+    "home": "Home",
+    "sessions": "Sessions",
+    "contacts": "Contacts",
+    "campaigns": "Campaigns",
+    "templates": "Templates",
+    "history": "History",
+    "autoReply": "Auto-reply",
+    "webhooks": "Webhooks",
+    "apiKeys": "API Keys",
+    "users": "Users",
+    "usage": "Usage",
+    "settings": "Settings",
+    "status": "System status"
+  },
+  "admin": {
+    "title": "Super Admin Panel",
+    "navLabel": "Admin navigation",
+    "backToDashboard": "Back to dashboard",
+    "nav": {
+      "overview": "Overview",
+      "tenants": "Tenants",
+      "sessions": "Sessions",
+      "campaignsAbuse": "Campaigns & Abuse",
+      "systemHealth": "System Health",
+      "security": "Security",
+      "audit": "Audit"
+    }
+  },
+  "home": {
+    "title": "Home",
+    "subtitle": "Overview of your WhatsApp workspace.",
+    "noData": "No data yet. This will be available once sessions are connected.",
+    "cards": {
+      "sessions": "Session status",
+      "messagesToday": "Messages today",
+      "campaigns": "Active & upcoming campaigns",
+      "quota": "Plan quota usage"
+    },
+    "onboarding": {
+      "title": "Getting started",
+      "connect": "Connect a WhatsApp number",
+      "import": "Import contacts",
+      "send": "Send your first message",
+      "webhook": "Set up a webhook"
+    }
+  },
+  "login": {
+    "title": "Sign in",
+    "subtitle": "Sign in to your RUSTWA workspace.",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "notAvailable": "Sign-in is not available yet. It will be enabled in the identity phase (Phase 2).",
+    "needSetup": "Setting up a new instance?",
+    "setupLink": "Open initial setup",
+    "errors": {
+      "emailRequired": "Email is required.",
+      "emailInvalid": "Enter a valid email address.",
+      "passwordRequired": "Password is required."
+    }
+  },
+  "setup": {
+    "title": "Initial setup",
+    "description": "This instance is locked until setup is completed. Enter the one-time setup token printed in the server log (valid for 1 hour).",
+    "tokenLabel": "Setup token",
+    "tokenHint": "Find it in the server console output, e.g. with docker logs.",
+    "submit": "Verify token",
+    "submitting": "Verifying…",
+    "success": "Setup token is valid.",
+    "failed": "Verification failed",
+    "errors": {
+      "tokenRequired": "Setup token is required.",
+      "tokenTooLong": "Setup token is too long."
+    }
+  },
+  "status": {
+    "title": "System status",
+    "description": "Live health and version information from the server.",
+    "health": "Health",
+    "version": "Version",
+    "operational": "Operational",
+    "unavailable": "Unavailable",
+    "refresh": "Refresh",
+    "attribution": "Attribution",
+    "fields": {
+      "status": "Status",
+      "version": "Version",
+      "commit": "Commit",
+      "build_date": "Build date",
+      "attribution": "Attribution"
+    }
+  },
+  "errors": {
+    "network": "Cannot reach the server. Check that the backend is running and try again.",
+    "invalidResponse": "The server returned an unexpected response.",
+    "http": "The server responded with HTTP {{status}}.",
+    "code": "Error code",
+    "requestId": "Request ID"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist.",
+    "backHome": "Back to home"
+  }
+}

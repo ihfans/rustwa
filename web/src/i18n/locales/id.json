@@ -1,0 +1,132 @@
+{
+  "common": {
+    "appName": "RUSTWA",
+    "skipToContent": "Lewati ke konten utama",
+    "openMenu": "Buka menu",
+    "closeMenu": "Tutup menu",
+    "loading": "Memuat…",
+    "retry": "Coba lagi",
+    "opensInNewTab": "(membuka tab baru)",
+    "poweredByLabel": "Dibuat oleh SumberDev"
+  },
+  "theme": {
+    "toggle": "Ganti tema",
+    "switchToDark": "Beralih ke tema gelap",
+    "switchToLight": "Beralih ke tema terang"
+  },
+  "language": {
+    "label": "Bahasa",
+    "en": "English",
+    "id": "Bahasa Indonesia"
+  },
+  "comingSoon": {
+    "title": "Segera hadir",
+    "description": "Modul {{module}} belum tersedia. Modul ini akan dibangun pada fase pengembangan berikutnya."
+  },
+  "nav": {
+    "main": "Navigasi utama",
+    "home": "Beranda",
+    "sessions": "Sesi",
+    "contacts": "Kontak",
+    "campaigns": "Kampanye",
+    "templates": "Template",
+    "history": "Riwayat",
+    "autoReply": "Auto-reply",
+    "webhooks": "Webhook",
+    "apiKeys": "API Key",
+    "users": "Pengguna",
+    "usage": "Pemakaian",
+    "settings": "Pengaturan",
+    "status": "Status sistem"
+  },
+  "admin": {
+    "title": "Panel Super Admin",
+    "navLabel": "Navigasi admin",
+    "backToDashboard": "Kembali ke dashboard",
+    "nav": {
+      "overview": "Ringkasan",
+      "tenants": "Tenant",
+      "sessions": "Sesi",
+      "campaignsAbuse": "Kampanye & Abuse",
+      "systemHealth": "Kesehatan Sistem",
+      "security": "Keamanan",
+      "audit": "Audit"
+    }
+  },
+  "home": {
+    "title": "Beranda",
+    "subtitle": "Ringkasan ruang kerja WhatsApp Anda.",
+    "noData": "Belum ada data. Akan tersedia setelah sesi terhubung.",
+    "cards": {
+      "sessions": "Status sesi",
+      "messagesToday": "Pesan hari ini",
+      "campaigns": "Kampanye aktif & berikutnya",
+      "quota": "Pemakaian kuota paket"
+    },
+    "onboarding": {
+      "title": "Langkah awal",
+      "connect": "Hubungkan nomor WhatsApp",
+      "import": "Impor kontak",
+      "send": "Kirim pesan pertama",
+      "webhook": "Pasang webhook"
+    }
+  },
+  "login": {
+    "title": "Masuk",
+    "subtitle": "Masuk ke ruang kerja RUSTWA Anda.",
+    "email": "Email",
+    "password": "Kata sandi",
+    "submit": "Masuk",
+    "notAvailable": "Fitur masuk belum tersedia. Akan diaktifkan pada fase identitas (Fase 2).",
+    "needSetup": "Menyiapkan instance baru?",
+    "setupLink": "Buka setup awal",
+    "errors": {
+      "emailRequired": "Email wajib diisi.",
+      "emailInvalid": "Masukkan alamat email yang valid.",
+      "passwordRequired": "Kata sandi wajib diisi."
+    }
+  },
+  "setup": {
+    "title": "Setup awal",
+    "description": "Instance ini terkunci sampai setup selesai. Masukkan token setup sekali pakai yang dicetak di log server (berlaku 1 jam).",
+    "tokenLabel": "Token setup",
+    "tokenHint": "Lihat di output console server, mis. dengan docker logs.",
+    "submit": "Verifikasi token",
+    "submitting": "Memverifikasi…",
+    "success": "Token setup valid.",
+    "failed": "Verifikasi gagal",
+    "errors": {
+      "tokenRequired": "Token setup wajib diisi.",
+      "tokenTooLong": "Token setup terlalu panjang."
+    }
+  },
+  "status": {
+    "title": "Status sistem",
+    "description": "Informasi kesehatan dan versi langsung dari server.",
+    "health": "Kesehatan",
+    "version": "Versi",
+    "operational": "Beroperasi",
+    "unavailable": "Tidak tersedia",
+    "refresh": "Muat ulang",
+    "attribution": "Atribusi",
+    "fields": {
+      "status": "Status",
+      "version": "Versi",
+      "commit": "Commit",
+      "build_date": "Tanggal build",
+      "attribution": "Atribusi"
+    }
+  },
+  "errors": {
+    "network": "Tidak dapat menghubungi server. Pastikan backend berjalan lalu coba lagi.",
+    "invalidResponse": "Server mengembalikan respons yang tidak terduga.",
+    "http": "Server merespons dengan HTTP {{status}}.",
+    "code": "Kode error",
+    "requestId": "ID permintaan"
+  },
+  "notFound": {
+    "title": "Halaman tidak ditemukan",
+    "description": "Halaman yang Anda cari tidak ada.",
+    "backHome": "Kembali ke beranda"
+  }
+}

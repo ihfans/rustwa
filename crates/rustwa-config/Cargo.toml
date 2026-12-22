@@ -1,0 +1,25 @@
+[package]
+name = "rustwa-config"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-i18n.workspace = true
+serde.workspace = true
+figment.workspace = true
+url.workspace = true
+thiserror.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+figment = { workspace = true, features = ["test"] }
+serde_json.workspace = true
+tempfile.workspace = true

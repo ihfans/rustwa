@@ -1,0 +1,78 @@
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { renderAt } from "./render";
+
+describe("dashboard layout", () => {
+  it("exposes landmarks and all sidebar menu items", async () => {
+    await renderAt("/");
+    await screen.findByRole("heading", { name: "Home" });
+    expect(screen.getByRole("banner")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    for (const label of [
+      "Home",
+      "Sessions",
+      "Contacts",
+      "Campaigns",
+      "Templates",
+      "History",
+      "Auto-reply",
+      "Webhooks",
+      "API Keys",
+      "Users",
+      "Usage",
+      "Settings",
+    ]) {
+      expect(nav).toHaveTextContent(label);
+    }
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute(
+      "href",
+      "#main-content",
+    );
+  });
+
+  it("shows a coming-soon placeholder for unbuilt modules", async () => {
+    await renderAt("/webhooks");
+    expect(await screen.findByRole("heading", { name: "Webhooks" })).toBeInTheDocument();
+    expect(screen.getByText("Coming soon")).toBeInTheDocument();
+  });
+
+  it("toggles dark theme and persists it", async () => {
+    const user = userEvent.setup();
+    await renderAt("/");
+    await user.click(await screen.findByRole("button", { name: "Switch to dark theme" }));
+    expect(document.documentElement).toHaveClass("dark");
+    expect(window.localStorage.getItem("rustwa.theme")).toBe("dark");
+    await user.click(screen.getByRole("button", { name: "Switch to light theme" }));
+    expect(document.documentElement).not.toHaveClass("dark");
+  });
+
+  it("switches language to Indonesian and updates <html lang>", async () => {
+    const user = userEvent.setup();
+    await renderAt("/");
+    await user.selectOptions(await screen.findByLabelText("Language"), "id");
+    expect(await screen.findByRole("heading", { name: "Beranda" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("id");
+    expect(document.documentElement.dir).toBe("ltr");
+    await user.selectOptions(screen.getByLabelText("Bahasa"), "en");
+  });
+
+  it("admin panel has its own menu", async () => {
+    await renderAt("/admin/audit");
+    const nav = await screen.findByRole("navigation", { name: "Admin navigation" });
+    for (const label of [
+      "Overview",
+      "Tenants",
+      "Sessions",
+      "Campaigns & Abuse",
+      "System Health",
+      "Security",
+      "Audit",
+    ]) {
+      expect(nav).toHaveTextContent(label);
+    }
+    expect(await screen.findByRole("heading", { name: "Audit" })).toBeInTheDocument();
+  });
+});

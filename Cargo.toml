@@ -1,0 +1,83 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license-file = "LICENSE"
+repository = "https://github.com/ihfans/rustwa"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+# --- crate internal ---
+rustwa-core = { path = "crates/rustwa-core" }
+rustwa-config = { path = "crates/rustwa-config" }
+rustwa-i18n = { path = "crates/rustwa-i18n" }
+rustwa-observability = { path = "crates/rustwa-observability" }
+rustwa-storage = { path = "crates/rustwa-storage" }
+rustwa-jobs = { path = "crates/rustwa-jobs" }
+rustwa-api = { path = "crates/rustwa-api" }
+
+# --- runtime & async ---
+tokio = { version = "1.55", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net", "process", "fs", "io-util"] }
+tokio-util = { version = "0.7.20" }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+
+# --- HTTP ---
+axum = { version = "0.8.9" }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.7.1", features = ["cors", "compression-gzip", "compression-br", "set-header", "limit"] }
+http = "1.6"
+http-body-util = "0.1.5"
+
+# --- serialisasi ---
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+# --- database ---
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "json", "migrate", "macros"] }
+
+# --- tipe dasar ---
+uuid = { version = "1.29", features = ["v7", "serde"] }
+time = { version = "0.3.55", features = ["serde", "formatting", "parsing"] }
+url = "2.5.9"
+
+# --- error ---
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+
+# --- konfigurasi & CLI ---
+clap = { version = "4.6.10", features = ["derive", "env"] }
+figment = { version = "0.10.19", features = ["env", "toml"] }
+dotenvy = "0.15.7"
+
+# --- observability ---
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+
+# --- kripto ---
+subtle = "2.6.1"
+rand = "0.10.5"
+sha2 = "0.11.3"
+hex = "0.4.3"
+base64 = "0.22.1"
+chacha20poly1305 = "0.11.0"
+
+# --- dashboard & OpenAPI ---
+rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+mime_guess = "2.0.5"
+utoipa = { version = "6.0.0", features = ["time", "uuid"] }
+utoipa-scalar = { version = "0.4.0", features = ["axum"] }
+
+# --- testing ---
+tempfile = "3.27.0"

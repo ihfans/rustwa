@@ -1,0 +1,95 @@
+# RUSTWA — unit systemd (single binary, ter-hardening)
+#
+# Pemasangan:
+#   install -m 0755 rustwa-server /usr/local/bin/rustwa-server
+#   install -d -m 0750 /etc/rustwa /etc/rustwa/credentials
+#   install -m 0640 rustwa.env /etc/rustwa/rustwa.env          # dari .env.example
+#   install -m 0400 master_key /etc/rustwa/credentials/master_key
+#   install -m 0400 db_password /etc/rustwa/credentials/db_password
+#   install -m 0644 rustwa.service /etc/systemd/system/rustwa.service
+#   systemctl daemon-reload && systemctl enable --now rustwa
+#
+# Migrasi (role rustwa_migrator, kredensial TIDAK dipegang service ini):
+#   DATABASE_URL=postgres://rustwa_migrator:...@db/rustwa rustwa-server migrate
+#   lalu set RUSTWA_AUTO_MIGRATE=false di /etc/rustwa/rustwa.env.
+#
+# Audit hardening: systemd-analyze security rustwa.service
+
+[Unit]
+Description=RUSTWA WhatsApp gateway
+Documentation=https://github.com/ihfans/rustwa
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/rustwa-server serve --mode all
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+KillSignal=SIGTERM
+
+# --- Konfigurasi -------------------------------------------------------------
+EnvironmentFile=/etc/rustwa/rustwa.env
+Environment=RUSTWA_ENV=production
+Environment=RUSTWA_HOST=127.0.0.1
+Environment=RUSTWA_DATA_DIR=/var/lib/rustwa
+Environment=RUSTWA_LOG_FORMAT=json
+
+# --- Secret via systemd credentials (tidak terlihat di env/proc) -------------
+# File asli hanya bisa dibaca root; systemd menyalinnya ke $CREDENTIALS_DIRECTORY
+# (%d) yang hanya bisa dibaca user service.
+LoadCredential=master_key:/etc/rustwa/credentials/master_key
+LoadCredential=db_password:/etc/rustwa/credentials/db_password
+Environment=RUSTWA_MASTER_KEY_FILE=%d/master_key
+Environment=RUSTWA_DATABASE_PASSWORD_FILE=%d/db_password
+
+# --- Identitas ---------------------------------------------------------------
+DynamicUser=yes
+User=rustwa
+Group=rustwa
+StateDirectory=rustwa
+StateDirectoryMode=0750
+CacheDirectory=rustwa
+LogsDirectory=rustwa
+RuntimeDirectory=rustwa
+WorkingDirectory=/var/lib/rustwa
+UMask=0077
+
+# --- Hardening ---------------------------------------------------------------
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+DevicePolicy=closed
+
+# --- Batas resource ----------------------------------------------------------
+LimitNOFILE=65536
+TasksMax=1024
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

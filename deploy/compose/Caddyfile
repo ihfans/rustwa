@@ -1,0 +1,34 @@
+# Caddy — reverse proxy TLS otomatis untuk RUSTWA (profile "caddy").
+# Domain dari env RUSTWA_DOMAIN (default "localhost" -> sertifikat CA internal).
+{
+	email {$ACME_EMAIL}
+	# Admin API Caddy tidak perlu diekspos.
+	admin off
+}
+
+{$RUSTWA_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	# Endpoint metrics tidak dipublikasikan lewat proxy publik.
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
+	reverse_proxy rustwa:8080 {
+		# SSE / long-polling: jangan buffer.
+		flush_interval -1
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

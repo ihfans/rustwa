@@ -1,0 +1,223 @@
+//! i18n backend sederhana untuk pesan error API (en, id).
+//!
+//! `code` error selalu stabil berbahasa Inggris; hanya `message` yang dilokalkan berdasarkan
+//! header `Accept-Language`. Katalog sengaja berupa tabel statis agar
+//! tanpa dependensi; bisa diganti `fluent` bila kebutuhan berkembang (plural, variabel).
+
+use std::fmt;
+use std::str::FromStr;
+
+/// Locale yang didukung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Locale {
+    #[default]
+    En,
+    Id,
+}
+
+impl Locale {
+    pub const ALL: &'static [Locale] = &[Locale::En, Locale::Id];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Locale::En => "en",
+            Locale::Id => "id",
+        }
+    }
+
+    /// Cocokkan satu tag bahasa (mis. `id-ID`, `en_US`, `in`) ke locale yang didukung.
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        let primary = tag
+            .trim()
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        match primary.as_str() {
+            "en" => Some(Locale::En),
+            // "in" adalah kode lama ISO 639 untuk bahasa Indonesia.
+            "id" | "in" => Some(Locale::Id),
+            _ => None,
+        }
+    }
+
+    /// Negosiasi dari nilai header `Accept-Language` (menghormati bobot `q`).
+    /// Mengembalikan `None` jika tidak ada bahasa yang didukung.
+    pub fn negotiate(accept_language: &str) -> Option<Self> {
+        let mut best: Option<(Locale, f32)> = None;
+        // Batasi jumlah entri yang diproses (header bisa dikirim penyerang).
+        for part in accept_language.split(',').take(16) {
+            let mut pieces = part.split(';');
+            let tag = pieces.next().unwrap_or_default();
+            let q = pieces
+                .find_map(|p| p.trim().strip_prefix("q="))
+                .and_then(|v| v.trim().parse::<f32>().ok())
+                .unwrap_or(1.0);
+            // Bobot NaN/<=0 berarti "tidak diterima".
+            if q.is_nan() || q <= 0.0 {
+                continue;
+            }
+            if let Some(locale) = Locale::from_tag(tag)
+                && best.is_none_or(|(_, bq)| q > bq)
+            {
+                best = Some((locale, q));
+            }
+        }
+        best.map(|(l, _)| l)
+    }
+}
+
+impl fmt::Display for Locale {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Error parsing locale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnsupportedLocale;
+
+impl fmt::Display for UnsupportedLocale {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("unsupported locale (expected: en, id)")
+    }
+}
+
+impl std::error::Error for UnsupportedLocale {}
+
+impl FromStr for Locale {
+    type Err = UnsupportedLocale;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Locale::from_tag(s).ok_or(UnsupportedLocale)
+    }
+}
+
+/// Pesan error terlokalisasi berdasarkan kode stabil (mis. `"NOT_FOUND"`).
+/// Mengembalikan `None` jika kode tidak dikenal di katalog.
+pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
+    let (en, id) = match code {
+        "BAD_REQUEST" => ("The request is invalid.", "Permintaan tidak valid."),
+        "VALIDATION_ERROR" => (
+            "One or more fields are invalid.",
+            "Satu atau beberapa field tidak valid.",
+        ),
+        "INVALID_JSON" => (
+            "The request body is not valid JSON.",
+            "Body permintaan bukan JSON yang valid.",
+        ),
+        "UNAUTHORIZED" => ("Authentication is required.", "Autentikasi diperlukan."),
+        "FORBIDDEN" => (
+            "You do not have permission to perform this action.",
+            "Anda tidak memiliki izin untuk melakukan tindakan ini.",
+        ),
+        "NOT_FOUND" => (
+            "The requested resource was not found.",
+            "Sumber daya yang diminta tidak ditemukan.",
+        ),
+        "METHOD_NOT_ALLOWED" => (
+            "This HTTP method is not allowed for this endpoint.",
+            "Metode HTTP ini tidak diizinkan untuk endpoint ini.",
+        ),
+        "CONFLICT" => (
+            "The request conflicts with the current state.",
+            "Permintaan bertentangan dengan kondisi saat ini.",
+        ),
+        "PAYLOAD_TOO_LARGE" => (
+            "The request body is too large.",
+            "Body permintaan terlalu besar.",
+        ),
+        "UNSUPPORTED_MEDIA_TYPE" => (
+            "Unsupported content type. Use application/json.",
+            "Tipe konten tidak didukung. Gunakan application/json.",
+        ),
+        "RATE_LIMITED" => (
+            "Too many requests. Please slow down.",
+            "Terlalu banyak permintaan. Mohon perlambat.",
+        ),
+        "REQUEST_TIMEOUT" => (
+            "The request took too long to process.",
+            "Permintaan terlalu lama diproses.",
+        ),
+        "SETUP_REQUIRED" => (
+            "This instance has not been set up yet. Complete setup using the one-time setup token.",
+            "Instance ini belum di-setup. Selesaikan setup memakai token setup sekali pakai.",
+        ),
+        "SETUP_TOKEN_INVALID" => ("The setup token is invalid.", "Token setup tidak valid."),
+        "SETUP_TOKEN_EXPIRED" => (
+            "The setup token has expired. Generate a new one with `rustwa-server setup-token`.",
+            "Token setup sudah kedaluwarsa. Buat token baru dengan `rustwa-server setup-token`.",
+        ),
+        "SETUP_ALREADY_COMPLETED" => (
+            "Setup has already been completed.",
+            "Setup sudah diselesaikan.",
+        ),
+        "CAPABILITY_NOT_SUPPORTED" => (
+            "This capability is not supported by the selected provider.",
+            "Kemampuan ini tidak didukung oleh provider yang dipilih.",
+        ),
+        "SERVICE_UNAVAILABLE" => (
+            "The service is temporarily unavailable.",
+            "Layanan sedang tidak tersedia.",
+        ),
+        "INTERNAL_ERROR" => ("An internal error occurred.", "Terjadi kesalahan internal."),
+        _ => return None,
+    };
+    Some(match locale {
+        Locale::En => en,
+        Locale::Id => id,
+    })
+}
+
+/// Pesan fallback bila kode tidak dikenal.
+pub fn fallback_error_message(locale: Locale) -> &'static str {
+    match locale {
+        Locale::En => "An error occurred.",
+        Locale::Id => "Terjadi kesalahan.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negotiate_respects_quality() {
+        assert_eq!(
+            Locale::negotiate("id-ID,id;q=0.9,en;q=0.8"),
+            Some(Locale::Id)
+        );
+        assert_eq!(
+            Locale::negotiate("en-US,en;q=0.9,id;q=0.8"),
+            Some(Locale::En)
+        );
+        assert_eq!(
+            Locale::negotiate("fr-FR, id;q=0.5, en;q=0.7"),
+            Some(Locale::En)
+        );
+        assert_eq!(Locale::negotiate("fr, de"), None);
+        assert_eq!(Locale::negotiate("en;q=0, id;q=0.1"), Some(Locale::Id));
+        assert_eq!(Locale::negotiate(""), None);
+        assert_eq!(Locale::negotiate("*"), None);
+    }
+
+    #[test]
+    fn parse_locale() {
+        assert_eq!("id".parse::<Locale>(), Ok(Locale::Id));
+        assert_eq!("EN-gb".parse::<Locale>(), Ok(Locale::En));
+        assert!("fr".parse::<Locale>().is_err());
+    }
+
+    #[test]
+    fn messages_localized() {
+        assert_eq!(
+            error_message("NOT_FOUND", Locale::Id),
+            Some("Sumber daya yang diminta tidak ditemukan.")
+        );
+        assert_ne!(
+            error_message("NOT_FOUND", Locale::En),
+            error_message("NOT_FOUND", Locale::Id)
+        );
+        assert_eq!(error_message("NOPE", Locale::En), None);
+    }
+}
