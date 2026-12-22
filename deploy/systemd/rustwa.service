@@ -1,4 +1,4 @@
-# RUSTWA — unit systemd (single binary, ter-hardening)
+# RUSTWA - unit systemd (single binary, ter-hardening)
 #
 # Pemasangan:
 #   install -m 0755 rustwa-server /usr/local/bin/rustwa-server

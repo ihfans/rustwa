@@ -104,7 +104,7 @@ impl ErrorCode {
         }
     }
 
-    /// Apakah error ini kesalahan server (5xx) — dipakai untuk level log.
+    /// Apakah error ini kesalahan server (5xx) - dipakai untuk level log.
     pub const fn is_server_error(self) -> bool {
         self.http_status() >= 500
     }

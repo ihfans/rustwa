@@ -1,5 +1,5 @@
 -- =============================================================================
--- RUSTWA — role database terpisah (least privilege)
+-- RUSTWA - role database terpisah (least privilege)
 -- =============================================================================
 --
 -- Jalankan SEBAGAI SUPERUSER (atau role dengan CREATEROLE + owner database),
@@ -28,7 +28,7 @@
 \set ON_ERROR_STOP on
 
 -- -----------------------------------------------------------------------------
--- 1. Role (cluster-wide) — dibuat jika belum ada, atribut selalu diselaraskan.
+-- 1. Role (cluster-wide) - dibuat jika belum ada, atribut selalu diselaraskan.
 -- -----------------------------------------------------------------------------
 DO $$
 DECLARE
@@ -74,7 +74,7 @@ ALTER ROLE rustwa_backup PASSWORD :'backup_password';
 GRANT pg_read_all_data TO rustwa_backup;
 
 -- -----------------------------------------------------------------------------
--- 2. Database — CONNECT hanya untuk role RUSTWA; PUBLIC dicabut.
+-- 2. Database - CONNECT hanya untuk role RUSTWA; PUBLIC dicabut.
 -- -----------------------------------------------------------------------------
 DO $$
 BEGIN
@@ -87,14 +87,14 @@ END
 $$;
 
 -- -----------------------------------------------------------------------------
--- 3. Skema public — dimiliki migrator; role lain hanya USAGE.
+-- 3. Skema public - dimiliki migrator; role lain hanya USAGE.
 -- -----------------------------------------------------------------------------
 ALTER SCHEMA public OWNER TO rustwa_migrator;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO rustwa_app, rustwa_readonly, rustwa_backup;
 
 -- -----------------------------------------------------------------------------
--- 4. Default privileges — objek BARU yang dibuat rustwa_migrator otomatis
+-- 4. Default privileges - objek BARU yang dibuat rustwa_migrator otomatis
 --    memberi DML ke app dan SELECT ke readonly. (Tanpa TRUNCATE/REFERENCES/TRIGGER.)
 -- -----------------------------------------------------------------------------
 ALTER DEFAULT PRIVILEGES FOR ROLE rustwa_migrator IN SCHEMA public

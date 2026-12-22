@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Product logo (decorative — the product name is always rendered next to it as text).
+ * Product logo (decorative - the product name is always rendered next to it as text).
  * Source: /RustWa.png (1254px) → resized WebP copies in /public/brand.
  */
 export function BrandLogo({ className }: { className?: string }) {

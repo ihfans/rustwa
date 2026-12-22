@@ -10,8 +10,8 @@ RUSTWA handles WhatsApp session keys, provider tokens, contact data and message 
 
 Report privately through one of:
 
-1. **GitHub Private Vulnerability Reporting** — "Report a vulnerability" on the repository's *Security* tab (preferred once the repository is public).
-2. **Email:** `security@sumberdev.com` ⚠️ *PLACEHOLDER — mailbox and PGP key not yet provisioned. Do not rely on it until this notice is removed.*
+1. **GitHub Private Vulnerability Reporting** - "Report a vulnerability" on the repository's *Security* tab (preferred once the repository is public).
+2. **Email:** `security@sumberdev.com` ⚠️ *PLACEHOLDER - mailbox and PGP key not yet provisioned. Do not rely on it until this notice is removed.*
 
 Please include:
 
@@ -37,8 +37,8 @@ Remediation targets after triage (from initial mitigation to patched release for
 | --- | --- | --- |
 | Critical, or actively exploited (CISA KEV) | ≤ 24 hours | ≤ 72 hours |
 | High | ≤ 72 hours | ≤ 7 days |
-| Medium | — | ≤ 30 days |
-| Low | — | ≤ 90 days / next release |
+| Medium | - | ≤ 30 days |
+| Low | - | ≤ 90 days / next release |
 
 Severity is assessed with CVSS plus exploitation status (KEV), EPSS and reachability. We publish advisories via GitHub Security Advisories (requesting CVE IDs through GitHub as CNA), a security changelog, and VEX documents per release.
 
@@ -83,4 +83,4 @@ An RFC 9116 `security.txt` example lives at [`docs/security/security.txt`](docs/
 | Version | Supported |
 | --- | --- |
 | `main` (pre-alpha) | Best effort |
-| Released versions | None yet. Regular releases every 4–6 weeks; LTS every 12 months with 24 months of security patches (planned). |
+| Released versions | None yet. Regular releases every 4-6 weeks; LTS every 12 months with 24 months of security patches (planned). |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# RUSTWA — setup lingkungan development lokal.
+# RUSTWA - setup lingkungan development lokal.
 #
 #   scripts/dev-setup.sh            # cek tool, buat DB dev/test, master key, .env, deps web
 #   scripts/dev-setup.sh --check    # hanya cek tool
@@ -46,14 +46,14 @@ need() { # need <cmd> <petunjuk>
   if command -v "$1" >/dev/null 2>&1; then
     ok "$1 ($("$1" --version 2>/dev/null | head -n1 || true))"
   else
-    fail "$1 tidak ditemukan — $2"; missing=1
+    fail "$1 tidak ditemukan - $2"; missing=1
   fi
 }
 want() { # want <cmd> <petunjuk>  (opsional)
-  if command -v "$1" >/dev/null 2>&1; then ok "$1"; else warn "$1 (opsional) — $2"; fi
+  if command -v "$1" >/dev/null 2>&1; then ok "$1"; else warn "$1 (opsional) - $2"; fi
 }
 want_cargo() { # want_cargo <subcommand> <crate>
-  if command -v "cargo-$1" >/dev/null 2>&1; then ok "cargo $1"; else warn "cargo $1 (opsional) — cargo install --locked $2"; fi
+  if command -v "cargo-$1" >/dev/null 2>&1; then ok "cargo $1"; else warn "cargo $1 (opsional) - cargo install --locked $2"; fi
 }
 
 need rustup  "https://rustup.rs"
@@ -92,7 +92,7 @@ if ! psql -X -d postgres -tAc 'select 1' >/dev/null 2>&1; then
 fi
 pgver="$(psql -X -d postgres -tAc 'show server_version_num')"
 if (( pgver < 160000 )); then
-  warn "PostgreSQL server $pgver < 16 — RUSTWA menargetkan PostgreSQL 16"
+  warn "PostgreSQL server $pgver < 16 - RUSTWA menargetkan PostgreSQL 16"
 else
   ok "PostgreSQL server $(psql -X -d postgres -tAc 'show server_version')"
 fi

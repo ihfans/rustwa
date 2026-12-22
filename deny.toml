@@ -1,4 +1,4 @@
-# cargo-deny — kebijakan dependensi RUSTWA (advisory, lisensi, larangan crate, sumber)
+# cargo-deny - kebijakan dependensi RUSTWA (advisory, lisensi, larangan crate, sumber)
 # Format: cargo-deny >= 0.18 (diuji dengan 0.20.2).
 # Jalankan: cargo deny check            (semua)
 #           cargo deny check licenses   (lisensi saja)
@@ -33,7 +33,7 @@ ignore = [
 ]
 
 # -----------------------------------------------------------------------------
-# Lisensi — allowlist lisensi permisif agar binary tetap bisa didistribusikan
+# Lisensi - allowlist lisensi permisif agar binary tetap bisa didistribusikan
 # (termasuk white-label). Copyleft kuat (GPL/AGPL/LGPL/SSPL/EUPL dll.)
 # otomatis ditolak karena tidak ada di allowlist.
 # -----------------------------------------------------------------------------
@@ -48,7 +48,7 @@ allow = [
     "ISC",
     "Zlib",
     "Unicode-3.0",
-    # MPL-2.0: copyleft per-file (lemah) — boleh dipakai tanpa memodifikasi file
+    # MPL-2.0: copyleft per-file (lemah) - boleh dipakai tanpa memodifikasi file
     # sumbernya; modifikasi file MPL wajib dipublikasikan.
     "MPL-2.0",
     # webpki-roots / webpki-root-certs (data sertifikat Mozilla).
@@ -89,7 +89,7 @@ skip = []
 skip-tree = []
 
 # -----------------------------------------------------------------------------
-# Sumber — hanya crates.io. Git dependency butuh allowlist eksplisit + review.
+# Sumber - hanya crates.io. Git dependency butuh allowlist eksplisit + review.
 # -----------------------------------------------------------------------------
 [sources]
 unknown-registry = "deny"

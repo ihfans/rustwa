@@ -1,14 +1,14 @@
-# Arsitektur RUSTWA — Ringkasan
+# Arsitektur RUSTWA - Ringkasan
 
 > Draf v0.1 (2026-12-22). Keputusan detail ada di [ADR](../adr/README.md). Model data: [data-model.md](data-model.md). Keamanan: [threat model](../security/threat-model/README.md).
 
 ## Prinsip
 
-- **Modular monolith** — satu binary `rustwa-server`, crate terpisah per modul (ADR-0001).
-- **API first** — dashboard & panel admin hanyalah klien API.
-- **PostgreSQL sebagai satu-satunya state** — data, antrian job, lease sesi, event store (ADR-0002, ADR-0006).
-- **Multi-tenant by design** — scoping aplikasi + RLS (ADR-0003).
-- **Provider bisa diganti** — trait + capability model; unofficial terisolasi (ADR-0005).
+- **Modular monolith** - satu binary `rustwa-server`, crate terpisah per modul (ADR-0001).
+- **API first** - dashboard & panel admin hanyalah klien API.
+- **PostgreSQL sebagai satu-satunya state** - data, antrian job, lease sesi, event store (ADR-0002, ADR-0006).
+- **Multi-tenant by design** - scoping aplikasi + RLS (ADR-0003).
+- **Provider bisa diganti** - trait + capability model; unofficial terisolasi (ADR-0005).
 
 ## Diagram tingkat tinggi
 
@@ -67,7 +67,7 @@ flowchart TB
 
 | Mode | Perintah | Menjalankan | Tidak menjalankan | Kapan dipakai |
 | --- | --- | --- | --- | --- |
-| `all` (default) | `rustwa-server serve` / `--mode all` | HTTP API, dashboard, SSE/WS, worker job, scheduler, session manager (pemegang lease) | — | Self-host satu server, development |
+| `all` (default) | `rustwa-server serve` / `--mode all` | HTTP API, dashboard, SSE/WS, worker job, scheduler, session manager (pemegang lease) | - | Self-host satu server, development |
 | `api` | `rustwa-server serve --mode api` | HTTP API, dashboard, SSE/WS, enqueue job | Worker, scheduler, koneksi provider | Scale-out lapisan API di belakang load balancer |
 | `worker` | `rustwa-server serve --mode worker` | Worker job, scheduler, session manager, webhook dispatcher, health/metrics | API publik & dashboard | Scale-out pemrosesan & koneksi WhatsApp |
 
@@ -160,4 +160,4 @@ Status Fase 1 (2026-12-22): ada `rustwa-core`, `rustwa-config`, `rustwa-observab
 1. Satu instance `all` + PostgreSQL (self-host kecil).
 2. Pisah `api` × N dan `worker` × M, PostgreSQL dengan replica baca (`rustwa_readonly`).
 3. Partisi tabel volume tinggi (`messages`, `events`, `campaign_recipients`) bila data menuntut.
-4. Redis/event bus opsional — bukan kebutuhan v1.
+4. Redis/event bus opsional - bukan kebutuhan v1.

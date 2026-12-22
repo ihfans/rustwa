@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 /// Kanal `LISTEN/NOTIFY` untuk membangunkan worker; payload = nama antrian.
 pub const NOTIFY_CHANNEL: &str = "rustwa_jobs";
-/// Batas ukuran payload (byte JSON) — sama dengan CHECK di database.
+/// Batas ukuran payload (byte JSON) - sama dengan CHECK di database.
 pub const MAX_PAYLOAD_BYTES: usize = 256 * 1024;
 const MAX_ERROR_CHARS: usize = 2000;
 
@@ -279,7 +279,7 @@ fn truncate_error(msg: &str) -> String {
     msg.chars().take(MAX_ERROR_CHARS).collect()
 }
 
-/// Enqueue memakai executor apa pun (pool, koneksi, atau **transaksi** — untuk pola outbox:
+/// Enqueue memakai executor apa pun (pool, koneksi, atau **transaksi** - untuk pola outbox:
 /// job hanya terlihat bila transaksi bisnis commit).
 pub async fn enqueue_in<'e>(
     executor: impl PgExecutor<'e>,

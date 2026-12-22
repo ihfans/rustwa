@@ -1,4 +1,4 @@
-# gitleaks — konfigurasi secret scanning RUSTWA (dijalankan lokal & di CI)
+# gitleaks - konfigurasi secret scanning RUSTWA (dijalankan lokal & di CI)
 # Jalankan lokal:  gitleaks git --config .gitleaks.toml --redact .
 #                  gitleaks dir --config .gitleaks.toml --redact .
 

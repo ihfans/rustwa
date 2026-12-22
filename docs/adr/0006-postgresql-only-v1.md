@@ -1,6 +1,6 @@
 # ADR-0006: PostgreSQL satu-satunya database di v1 (mode SQLite ditunda)
 
-- **Status:** Accepted (provisional) — bisa ditinjau
+- **Status:** Accepted (provisional) - bisa ditinjau
 - **Tanggal:** 2026-12-22
 - **Pengambil keputusan:** Tim engineering RUSTWA
 - **Terkait:** ADR-0002, ADR-0003

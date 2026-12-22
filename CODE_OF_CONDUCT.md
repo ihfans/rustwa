@@ -28,9 +28,9 @@ This Code of Conduct applies within all community spaces (repository, issues, di
 
 ## Enforcement
 
-Report incidents to the community leaders at **`conduct@sumberdev.com`** ⚠️ *placeholder — mailbox not yet provisioned*. All complaints will be reviewed and investigated promptly and fairly, and the privacy and security of the reporter will be respected.
+Report incidents to the community leaders at **`conduct@sumberdev.com`** ⚠️ *placeholder - mailbox not yet provisioned*. All complaints will be reviewed and investigated promptly and fairly, and the privacy and security of the reporter will be respected.
 
-Community leaders follow the Contributor Covenant **Enforcement Guidelines**: (1) Correction, (2) Warning, (3) Temporary Ban, (4) Permanent Ban — depending on the impact of the behavior.
+Community leaders follow the Contributor Covenant **Enforcement Guidelines**: (1) Correction, (2) Warning, (3) Temporary Ban, (4) Permanent Ban - depending on the impact of the behavior.
 
 ## Attribution
 

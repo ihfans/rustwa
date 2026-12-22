@@ -1,4 +1,4 @@
-# Model Data Awal (ERD) — RUSTWA
+# Model Data Awal (ERD) - RUSTWA
 
 > Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`.
 
@@ -15,12 +15,12 @@
 
 ---
 
-## Fase 1 — Fondasi (sudah dimigrasi)
+## Fase 1 - Fondasi (sudah dimigrasi)
 
 | Tabel | Milik tenant | Kolom kunci | Catatan |
 | --- | --- | --- | --- |
-| `jobs` | 🔒\* (nullable) | `queue`, `kind`, `priority` 0–9, `status` (pending/running/succeeded/dead/cancelled), `run_at`, `lease_owner`, `lease_expires_at`, `dedup_key` | Antrian durable (ADR-0002). RLS untuk baris ber-tenant direncanakan Fase 2; worker memakai jalur platform. Payload hanya referensi ID, tanpa secret. |
-| `instance_setup` | — (singleton platform) | `status`, `token_hash` #, `token_expires_at`, `setup_session_hash` # | Token setup sekali pakai. |
+| `jobs` | 🔒\* (nullable) | `queue`, `kind`, `priority` 0-9, `status` (pending/running/succeeded/dead/cancelled), `run_at`, `lease_owner`, `lease_expires_at`, `dedup_key` | Antrian durable (ADR-0002). RLS untuk baris ber-tenant direncanakan Fase 2; worker memakai jalur platform. Payload hanya referensi ID, tanpa secret. |
+| `instance_setup` | - (singleton platform) | `status`, `token_hash` #, `token_expires_at`, `setup_session_hash` # | Token setup sekali pakai. |
 | `audit_logs` | 🔒\* (nullable) | `actor_type`, `actor_id`, `action`, `resource_*`, `ip`, `prev_hash`, `entry_hash` | Append-only (trigger + GRANT INSERT). Hash chain diaktifkan Fase 2. |
 
 ```mermaid
@@ -62,23 +62,23 @@ erDiagram
 
 ---
 
-## Fase 2 — Identitas, multi-tenancy, kripto, audit
+## Fase 2 - Identitas, multi-tenancy, kripto, audit
 
 | Tabel | Milik tenant | Kolom kunci / kolom sensitif | Indeks/constraint utama |
 | --- | --- | --- | --- |
-| `resellers` | — (platform) | `name`, `branding`, `white_label_license_id`, `status` | — |
-| `tenants` | — (akar tenant; RLS: tenant hanya melihat dirinya) | `reseller_id` FK, `slug`, `status`, `plan_id`, `country`, `default_timezone`, `default_locale`, `data_region`, `settings` | unique `slug` |
-| `users` | — (global; akses lewat membership) | `email`, `password_hash` #, `totp_secret_encrypted` 🔐, `sso_subject`, `scim_external_id`, `status` | unique lower(`email`) |
+| `resellers` | - (platform) | `name`, `branding`, `white_label_license_id`, `status` | - |
+| `tenants` | - (akar tenant; RLS: tenant hanya melihat dirinya) | `reseller_id` FK, `slug`, `status`, `plan_id`, `country`, `default_timezone`, `default_locale`, `data_region`, `settings` | unique `slug` |
+| `users` | - (global; akses lewat membership) | `email`, `password_hash` #, `totp_secret_encrypted` 🔐, `sso_subject`, `scim_external_id`, `status` | unique lower(`email`) |
 | `user_sessions` | 🔒\* | `user_id`, `tenant_id`, `device`, `ip`, `asn`, `country`, `expires_at`, `revoked_at` | (`user_id`, `revoked_at`) |
-| `passkeys` | — (per user) | `credential_id`, `public_key`, `sign_count`, `transports` | unique `credential_id` |
+| `passkeys` | - (per user) | `credential_id`, `public_key`, `sign_count`, `transports` | unique `credential_id` |
 | `tenant_memberships` | 🔒 | `tenant_id`, `user_id`, `role` | unique (`tenant_id`, `user_id`) |
-| `platform_memberships` | — (platform) | `user_id`, `role` | unique (`user_id`, `role`) |
+| `platform_memberships` | - (platform) | `user_id`, `role` | unique (`user_id`, `role`) |
 | `api_keys` | 🔒 | `key_hash` #, `key_prefix`, `permissions`, `allowed_ips`, `expires_at`, `revoked_at` | unique `key_hash`; (`tenant_id`, `revoked_at`) |
 | `encryption_keys` | 🔒\* (scope platform/tenant) | `purpose`, `kms_provider`, `kms_key_ref`, `wrapped_dek` 🔐 (dibungkus KEK), `version`, `algorithm`, `status` | (`tenant_id`, `purpose`, `status`) |
-| `security_settings` | 🔒 (PK = `tenant_id`) | `require_2fa`, `require_sso`, `idle_timeout`, `ip_allowlist`, `export_approval_threshold` | — |
-| `audit_checkpoints` | — (platform) | `partition`, `last_entry_id`, `chain_hash`, `signature` | — |
-| `approvals` | 🔒\* | `action`, `payload`, `requested_by`, `approved_by`, `status`, `expires_at` | (`tenant_id`, `status`) — 4-eyes |
-| `access_grants` | — (platform) | `user_id`, `role`, `reason`, `granted_by`, `expires_at`, `revoked_at` | JIT & break-glass |
+| `security_settings` | 🔒 (PK = `tenant_id`) | `require_2fa`, `require_sso`, `idle_timeout`, `ip_allowlist`, `export_approval_threshold` | - |
+| `audit_checkpoints` | - (platform) | `partition`, `last_entry_id`, `chain_hash`, `signature` | - |
+| `approvals` | 🔒\* | `action`, `payload`, `requested_by`, `approved_by`, `status`, `expires_at` | (`tenant_id`, `status`) - 4-eyes |
+| `access_grants` | - (platform) | `user_id`, `role`, `reason`, `granted_by`, `expires_at`, `revoked_at` | JIT & break-glass |
 | `impersonation_sessions` | 🔒 (terlihat oleh tenant) | `admin_user_id`, `tenant_id`, `reason`, `started_at`, `ended_at` | (`tenant_id`, `started_at`) |
 
 ```mermaid
@@ -143,15 +143,15 @@ erDiagram
 
 ---
 
-## Fase 3 — Provider & sesi
+## Fase 3 - Provider & sesi
 
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
 | `provider_accounts` | 🔒 | `provider_type` (`cloud_official`/`web_unofficial`/`sandbox`), `external_account_id`, `encrypted_credentials` 🔐, `status`, `metadata` | (`tenant_id`, `provider_type`) |
 | `sessions` | 🔒 | `provider_account_id`, `provider_type`, `name`, `phone_number`, `status`, `encrypted_session_reference` 🔐, `lease_owner`, `lease_expires_at` | (`tenant_id`, `status`); (`lease_expires_at`) untuk takeover |
-| `feature_flags` | — (scope global/plan/tenant) | `key`, `scope`, `scope_id`, `value` | PK (`key`, `scope`, `scope_id`) — termasuk **kill switch** provider unofficial |
+| `feature_flags` | - (scope global/plan/tenant) | `key`, `scope`, `scope_id`, `value` | PK (`key`, `scope`, `scope_id`) - termasuk **kill switch** provider unofficial |
 
-## Fase 4 — Pesan, event, webhook, pemakaian
+## Fase 4 - Pesan, event, webhook, pemakaian
 
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
@@ -162,7 +162,7 @@ erDiagram
 | `webhooks` | 🔒 | `url`, `encrypted_secret` 🔐, `subscribed_events`, `enabled`, `failure_streak` | (`tenant_id`, `enabled`) |
 | `webhook_deliveries` | 🔒 | `webhook_id`, `event_id`, `status`, `attempt_count`, `response_code`, `latency_ms`, `next_attempt_at` | (`tenant_id`, `webhook_id`, `created_at`); (`next_attempt_at`) |
 | `usage_records` | 🔒 | `metric`, `quantity`, `period_start`, `period_end` | (`tenant_id`, `metric`, `period_start`) |
-| `notification_channels` | 🔒 | `type`, `config_encrypted` 🔐, `events`, `enabled` | — |
+| `notification_channels` | 🔒 | `type`, `config_encrypted` 🔐, `events`, `enabled` | - |
 
 ```mermaid
 erDiagram
@@ -220,7 +220,7 @@ erDiagram
   }
 ```
 
-## Fase 5 — Provider web unofficial
+## Fase 5 - Provider web unofficial
 
 Belum ada tabel khusus untuk ini, tetapi `whatsapp-rust` membutuhkan penerapan trait `Backend` (ADR-0008). **Usulan** (belum final, diputuskan saat audit Fase 5):
 
@@ -228,32 +228,32 @@ Belum ada tabel khusus untuk ini, tetapi `whatsapp-rust` membutuhkan penerapan t
 | --- | --- | --- |
 | `provider_web_store` | 🔒 | (`tenant_id`, `session_id`, `namespace`, `key`) → `value` 🔐 (kunci Signal, prekey, app-state, device). Dienkripsi DEK tenant dengan AAD = tenant+session+namespace+key. Hanya diakses worker pemegang lease. Tidak pernah diekspor. |
 
-## Fase 6 — Kontak, kampanye, template, jadwal, otomasi (MVP)
+## Fase 6 - Kontak, kampanye, template, jadwal, otomasi (MVP)
 
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
 | `contacts` | 🔒 | `phone_e164` (nullable), `wa_id`, `name`, `email`, `consent_status`, `status`, `custom_fields` (jsonb tervalidasi), `deleted_at` | **unique parsial (`tenant_id`, `phone_e164`) WHERE `phone_e164` IS NOT NULL AND `deleted_at` IS NULL**; (`tenant_id`, `updated_at`) |
-| `contact_identities` | 🔒 | `contact_id`, `type` (phone_e164/wa_id/bsuid/username/email/external), `value`, `provider`, `verified_at` | **unique (`tenant_id`, `type`, `value`)** — pencocokan pesan masuk & dedupe impor |
+| `contact_identities` | 🔒 | `contact_id`, `type` (phone_e164/wa_id/bsuid/username/email/external), `value`, `provider`, `verified_at` | **unique (`tenant_id`, `type`, `value`)** - pencocokan pesan masuk & dedupe impor |
 | `contact_field_definitions` | 🔒 | `key`, `label`, `type`, `options`, `required` | unique (`tenant_id`, `key`) |
 | `tags` | 🔒 | `name`, `color` | unique (`tenant_id`, lower(`name`)) |
 | `contact_tags` | 🔒 | `contact_id`, `tag_id` | PK (`tenant_id`, `contact_id`, `tag_id`) |
-| `segments` | 🔒 | `type` (dynamic/static), `filter_definition`, `cached_count` | — |
+| `segments` | 🔒 | `type` (dynamic/static), `filter_definition`, `cached_count` | - |
 | `segment_members` | 🔒 | `segment_id`, `contact_id` (segmen statis) | PK (`tenant_id`, `segment_id`, `contact_id`) |
 | `consent_records` | 🔒 | `contact_id`, `status`, `source`, `evidence`, `actor_id` | append-only; (`tenant_id`, `contact_id`, `created_at`) |
 | `blocklist_entries` | 🔒\* (NULL = platform) | `phone_e164`, `reason` | (`tenant_id`, `phone_e164`) |
 | `contact_imports` | 🔒 | `file_ref`, `mapping`, `consent_basis`, `status`, counter, `report_ref` | (`tenant_id`, `created_at`) |
 | `message_templates` | 🔒 | `name`, `category`, `language`, `body`, `variables`, `provider_template_ref`, `provider_status`, `version` | unique (`tenant_id`, `name`, `language`) |
-| `message_template_versions` | 🔒 ⚠️ | `template_id`, `version`, `snapshot` | Desain awal tidak mencantumkan `tenant_id` — **rekomendasi: tambahkan `tenant_id`** agar RLS langsung |
+| `message_template_versions` | 🔒 ⚠️ | `template_id`, `version`, `snapshot` | Desain awal tidak mencantumkan `tenant_id` - **rekomendasi: tambahkan `tenant_id`** agar RLS langsung |
 | `campaigns` | 🔒 | `session_id`, `template_id`, `message_snapshot`, `audience_definition`, `status`, `throttle_config`, `quiet_hours`, `approval_status`, `source_campaign_id`, `schedule_id`, `risk_score`, `estimated_cost` | (`tenant_id`, `status`, `created_at`) |
 | `campaign_recipients` | 🔒 | `campaign_id`, `contact_id`, `phone_e164`, `rendered_variables`, `status`, `skip_reason`, `message_id` | **unique (`campaign_id`, `contact_id`)** (rekomendasi: (`tenant_id`, `campaign_id`, `contact_id`)); (`tenant_id`, `campaign_id`, `status`). Partisi bila perlu. |
-| `campaign_stats` | 🔒 ⚠️ | `campaign_id` (PK), counter | Desain awal tanpa `tenant_id` — **rekomendasi: tambahkan `tenant_id`** |
+| `campaign_stats` | 🔒 ⚠️ | `campaign_id` (PK), counter | Desain awal tanpa `tenant_id` - **rekomendasi: tambahkan `tenant_id`** |
 | `schedules` | 🔒 | `type` (cron/interval/contact_date), `cron_expression`, `timezone`, `campaign_blueprint`, `next_run_at` | (`next_run_at`) WHERE status aktif |
-| `schedule_runs` | 🔒 | `schedule_id`, `campaign_id`, `run_at`, `status` | unique (`schedule_id`, `run_at`) — cegah run ganda |
+| `schedule_runs` | 🔒 | `schedule_id`, `campaign_id`, `run_at`, `status` | unique (`schedule_id`, `run_at`) - cegah run ganda |
 | `quick_replies` | 🔒 | `shortcut`, `body` | unique (`tenant_id`, `shortcut`) |
 | `auto_reply_rules` | 🔒 | `session_id` (nullable), `match_type`, `pattern` (regex linear, dibatasi), `response`, `priority` | (`tenant_id`, `enabled`, `priority`) |
 | `short_links` | 🔒 (resolusi publik lewat `code`) | `campaign_id`, `code`, `target_url`, `click_count` | unique `code` (global). Endpoint redirect publik memakai jalur khusus tanpa konteks tenant. |
 | `abuse_reports` | 🔒\* | `campaign_id`, `source`, `phone_e164`, `reason`, `status` | Panel admin |
-| `announcements` | — (platform) | `title`, `body` (multi-bahasa), `severity`, `starts_at`, `ends_at` | — |
+| `announcements` | - (platform) | `title`, `body` (multi-bahasa), `severity`, `starts_at`, `ends_at` | - |
 
 ```mermaid
 erDiagram
@@ -312,19 +312,19 @@ erDiagram
   }
 ```
 
-## Fase 8 — SaaS, billing, lisensi, keamanan operasional
+## Fase 8 - SaaS, billing, lisensi, keamanan operasional
 
 | Tabel | Milik tenant | Catatan |
 | --- | --- | --- |
-| `plans` | — (platform) | `quotas`, `features`, `prices` (multi-mata uang) |
+| `plans` | - (platform) | `quotas`, `features`, `prices` (multi-mata uang) |
 | `subscriptions` | 🔒 | `plan_id`, `status`, `provider`, `external_id` |
 | `invoices` | 🔒 | `amount`, `currency`, `tax`, `status` |
-| `licenses` | — (platform) | `licensee`, `type`, `features`, `domains`, `signature` (Ed25519) |
+| `licenses` | - (platform) | `licensee`, `type`, `features`, `domains`, `signature` (Ed25519) |
 | `security_alerts` | 🔒\* | `type`, `severity`, `details`, `status` |
-| `honeytokens` | — (platform, dirahasiakan) | `type`, `ref`, `location` |
-| `backup_runs` | — (platform) | `type`, `status`, `checksum`, `verified_at` |
+| `honeytokens` | - (platform, dirahasiakan) | `type`, `ref`, `location` |
+| `backup_runs` | - (platform) | `type`, `status`, `checksum`, `verified_at` |
 
-## Fase 10 — Enterprise
+## Fase 10 - Enterprise
 
 | Tabel | Milik tenant | Catatan |
 | --- | --- | --- |
@@ -339,19 +339,19 @@ erDiagram
 | Tabel.kolom | Perlakuan |
 | --- | --- |
 | `users.totp_secret_encrypted` | 🔐 DEK platform |
-| `provider_accounts.encrypted_credentials` | 🔐 DEK tenant — tidak bisa diekspor |
-| `sessions.encrypted_session_reference`, `provider_web_store.value` | 🔐 DEK tenant — tidak bisa diekspor, dekripsi hanya di worker pemegang lease |
+| `provider_accounts.encrypted_credentials` | 🔐 DEK tenant - tidak bisa diekspor |
+| `sessions.encrypted_session_reference`, `provider_web_store.value` | 🔐 DEK tenant - tidak bisa diekspor, dekripsi hanya di worker pemegang lease |
 | `webhooks.encrypted_secret` | 🔐 DEK tenant |
 | `notification_channels.config_encrypted`, `sso_connections.config_encrypted`, `audit_streams.config_encrypted` | 🔐 DEK tenant |
 | `encryption_keys.wrapped_dek` | Dibungkus KEK |
 | `messages.payload`, field kontak sensitif | 🔐 opsional per tenant (butuh blind index bila perlu dicari) |
 | `users.password_hash` | Argon2id |
-| `api_keys.key_hash`, `scim_tokens.token_hash`, `instance_setup.token_hash` | Hash (SHA-256/HMAC) — token berentropi tinggi |
+| `api_keys.key_hash`, `scim_tokens.token_hash`, `instance_setup.token_hash` | Hash (SHA-256/HMAC) - token berentropi tinggi |
 
 ## Celah / pertanyaan terbuka
 
 1. `message_template_versions` dan `campaign_stats` di desain awal tidak punya `tenant_id` → rekomendasi tambahkan untuk RLS langsung.
-2. `campaign_recipients` unique `(campaign_id, contact_id)` — aman karena `campaign_id` sudah unik global, tetapi indeks tetap sebaiknya diawali `tenant_id` untuk query.
+2. `campaign_recipients` unique `(campaign_id, contact_id)` - aman karena `campaign_id` sudah unik global, tetapi indeks tetap sebaiknya diawali `tenant_id` untuk query.
 3. `users` global (satu user bisa di banyak tenant) → tidak ber-RLS tenant; akses lewat `tenant_memberships`. Perlu kebijakan baca terbatas (user hanya melihat dirinya).
-4. `short_links` & halaman opt-out publik butuh jalur resolusi tanpa konteks tenant — rancang fungsi `SECURITY DEFINER` sempit.
+4. `short_links` & halaman opt-out publik butuh jalur resolusi tanpa konteks tenant - rancang fungsi `SECURITY DEFINER` sempit.
 5. Kebijakan RLS untuk `jobs` ber-tenant: worker lintas tenant memakai jalur platform; handler job menetapkan `app.tenant_id` dari kolom job sebelum menyentuh data tenant.

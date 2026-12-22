@@ -1,8 +1,8 @@
-# Attack Trees — 3 Aset Teratas
+# Attack Trees - 3 Aset Teratas
 
-> Draf v0.1 — perlu persetujuan Security Owner (belum ditunjuk). Notasi: **[OR]** salah satu cabang cukup; **[AND]** semua cabang dibutuhkan. Setiap daun diberi mitigasi (→) dan ID ancaman terkait di [stride-per-component.md](stride-per-component.md).
+> Draf v0.1 - perlu persetujuan Security Owner (belum ditunjuk). Notasi: **[OR]** salah satu cabang cukup; **[AND]** semua cabang dibutuhkan. Setiap daun diberi mitigasi (→) dan ID ancaman terkait di [stride-per-component.md](stride-per-component.md).
 
-## AT-1: Mengambil alih nomor WhatsApp pelanggan (A1 — kunci sesi WA & token Meta)
+## AT-1: Mengambil alih nomor WhatsApp pelanggan (A1 - kunci sesi WA & token Meta)
 
 ```
 GOAL: Penyerang memakai sesi/nomor WhatsApp tenant

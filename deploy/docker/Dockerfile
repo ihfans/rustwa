@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# RUSTWA — multi-stage, multi-arch production image (linux/amd64, linux/arm64).
+# RUSTWA - multi-stage, multi-arch production image (linux/amd64, linux/arm64).
 # Static musl binary on a distroless/static base, running as a fixed non-root
 # UID, with no shell or package manager to minimise the attack surface.
 #
@@ -9,10 +9,10 @@
 #     --platform linux/amd64,linux/arm64 -t rustwa:dev .
 #
 # Stage:
-#   1. web     — build the React dashboard (pnpm) -> web/dist
-#   2. builder — cross-compile rustwa-server to musl via cargo-zigbuild
+#   1. web     - build the React dashboard (pnpm) -> web/dist
+#   2. builder - cross-compile rustwa-server to musl via cargo-zigbuild
 #                (runs on $BUILDPLATFORM, no QEMU emulation)
-#   3. runtime — distroless/static, only the binary + data directory
+#   3. runtime - distroless/static, only the binary + data directory
 #
 # Base images are pinned by digest directly on the FROM line so Dependabot can
 # update them (Dependabot does not read images from ARGs).
@@ -92,7 +92,7 @@ RUN install -d -m 0750 -o 10001 -g 10001 /out/var/lib/rustwa
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runtime
 
 LABEL org.opencontainers.image.title="rustwa" \
-      org.opencontainers.image.description="RUSTWA — WhatsApp gateway multi-tenant (by sumberdev)" \
+      org.opencontainers.image.description="RUSTWA - WhatsApp gateway multi-tenant (by sumberdev)" \
       org.opencontainers.image.source="https://github.com/ihfans/rustwa" \
       org.opencontainers.image.vendor="sumberdev"
 
@@ -100,7 +100,7 @@ COPY --from=builder /out/rustwa-server /usr/local/bin/rustwa-server
 COPY --from=builder --chown=10001:10001 /out/var/lib/rustwa /var/lib/rustwa
 
 # The binary binds to 127.0.0.1 by default so a fresh install is not exposed;
-# inside a container the listener must be 0.0.0.0 to be reachable — the
+# inside a container the listener must be 0.0.0.0 to be reachable - the
 # published host port is still restricted to 127.0.0.1
 # (see deploy/compose/docker-compose.yml).
 ENV RUSTWA_ENV=production \

@@ -45,7 +45,7 @@ fn map_json_rejection(rejection: &JsonRejection) -> ApiError {
     }
 }
 
-/// IP klien dari koneksi TCP (belum mempercayai header proxy — dikonfigurasi nanti).
+/// IP klien dari koneksi TCP (belum mempercayai header proxy - dikonfigurasi nanti).
 #[derive(Debug, Clone, Copy)]
 pub struct ClientIp(pub Option<IpAddr>);
 

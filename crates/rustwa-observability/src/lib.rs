@@ -90,7 +90,7 @@ pub fn init_metrics() -> Result<PrometheusHandle, ObservabilityError> {
     Ok(METRICS_HANDLE.get_or_init(|| handle).clone())
 }
 
-/// Recorder lokal (tidak dipasang global) — untuk test.
+/// Recorder lokal (tidak dipasang global) - untuk test.
 pub fn test_metrics_handle() -> PrometheusHandle {
     PrometheusBuilder::new().build_recorder().handle()
 }

@@ -51,7 +51,7 @@ Opsi 1.
 
 - **Baik:** provider baru/mock bisa ditambah tanpa mengubah layanan aplikasi (kriteria keluar Fase 3).
 - **Baik:** build tanpa provider unofficial dimungkinkan (mis. untuk region/kepatuhan tertentu).
-- **Buruk:** abstraksi bisa menjadi "penyebut terkecil" — fitur khusus provider butuh capability flag + tipe payload opsional.
+- **Buruk:** abstraksi bisa menjadi "penyebut terkecil" - fitur khusus provider butuh capability flag + tipe payload opsional.
 - **Perlu dipantau:** jangan bocorkan tipe/error pustaka pihak ketiga melewati batas adapter.
 
 ### Konfirmasi

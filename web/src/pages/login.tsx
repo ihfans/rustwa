@@ -35,7 +35,7 @@ export function LoginPage() {
 
   const onSubmit = (_values: LoginOutput) => {
     // TODO(Fase 2): call the real login endpoint (Argon2id, httpOnly session
-    // cookie + CSRF). Until then we must NOT pretend to succeed — no fake
+    // cookie + CSRF). Until then we must NOT pretend to succeed - no fake
     // success states: show an explicit "not available yet" message instead.
     setNotAvailable(true);
   };

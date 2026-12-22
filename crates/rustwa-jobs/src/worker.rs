@@ -23,11 +23,11 @@ use crate::queue::{FailOutcome, Job, JobQueue, JobsError, NOTIFY_CHANNEL};
 /// Error yang dikembalikan handler job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobError {
-    /// Gagal sementara — dicoba lagi dengan backoff kebijakan worker.
+    /// Gagal sementara - dicoba lagi dengan backoff kebijakan worker.
     Retry(String),
-    /// Gagal sementara — dicoba lagi setelah `delay` (mis. dari header `Retry-After`).
+    /// Gagal sementara - dicoba lagi setelah `delay` (mis. dari header `Retry-After`).
     RetryAfter { delay: Duration, message: String },
-    /// Gagal permanen — langsung ke dead-letter.
+    /// Gagal permanen - langsung ke dead-letter.
     Permanent(String),
 }
 
@@ -58,7 +58,7 @@ impl std::error::Error for JobError {}
 #[derive(Debug, Clone)]
 pub struct JobContext {
     pub job: Job,
-    /// Dibatalkan saat batas waktu shutdown habis — handler panjang sebaiknya memantau ini.
+    /// Dibatalkan saat batas waktu shutdown habis - handler panjang sebaiknya memantau ini.
     pub shutdown: CancellationToken,
 }
 
@@ -162,7 +162,7 @@ impl WorkerConfig {
     }
 }
 
-/// `host-pid-acak` — cukup unik antar proses & restart.
+/// `host-pid-acak` - cukup unik antar proses & restart.
 pub fn default_worker_id() -> String {
     let host = std::env::var("HOSTNAME")
         .ok()

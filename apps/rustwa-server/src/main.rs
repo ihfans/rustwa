@@ -30,7 +30,7 @@ fn main() -> ExitCode {
     if matches!(cli.command, Command::Version) {
         let b = build_info();
         println!(
-            "{} {}{} — {}",
+            "{} {}{} - {}",
             rustwa_core::PRODUCT_NAME,
             b.version,
             b.commit.map(|c| format!(" ({c})")).unwrap_or_default(),

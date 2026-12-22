@@ -1,4 +1,4 @@
-# Dependabot — 7-day cooldown on new versions so freshly published (possibly
+# Dependabot - 7-day cooldown on new versions so freshly published (possibly
 # compromised) releases are not pulled in immediately.
 # Security updates (Dependabot security updates) are not subject to the cooldown.
 version: 2

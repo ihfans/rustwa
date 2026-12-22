@@ -1,6 +1,6 @@
 # STRIDE per Komponen
 
-> Draf v0.1 (2026-12-22) — **perlu persetujuan Security Owner (belum ditunjuk)**. Semua mitigasi berstatus **Rencana** kecuali ditandai lain (proyek masih Fase 1). Kolom K/D = Kemungkinan / Dampak (R rendah, S sedang, T tinggi, K kritis).
+> Draf v0.1 (2026-12-22) - **perlu persetujuan Security Owner (belum ditunjuk)**. Semua mitigasi berstatus **Rencana** kecuali ditandai lain (proyek masih Fase 1). Kolom K/D = Kemungkinan / Dampak (R rendah, S sedang, T tinggi, K kritis).
 
 ## Diagram konteks & trust boundary
 

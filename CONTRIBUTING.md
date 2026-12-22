@@ -19,7 +19,7 @@ cargo run -p rustwa-server -- serve    # backend (all mode)
 pnpm -C web dev                        # dashboard with hot reload
 ```
 
-## Commits — Conventional Commits + DCO
+## Commits - Conventional Commits + DCO
 
 We use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 
@@ -74,7 +74,7 @@ Architecture decisions behind these conventions are recorded in [`docs/adr/`](do
 
 - Keep PRs focused; link the issue / roadmap item.
 - Describe *what* and *why*, how it was tested, and any security impact.
-- Update docs, OpenAPI annotations, i18n strings, `CHANGELOG.md` (Unreleased) and — if the change adds attack surface (external input, provider, AI, import/export, cross-entity data access) — the threat model in `docs/security/threat-model/`.
+- Update docs, OpenAPI annotations, i18n strings, `CHANGELOG.md` (Unreleased) and - if the change adds attack surface (external input, provider, AI, import/export, cross-entity data access) - the threat model in `docs/security/threat-model/`.
 - Database changes: forward-only migrations with a rollback plan.
 
 ### Two-person review for sensitive areas
@@ -92,4 +92,4 @@ A change is done only when it is functional, tested (unit + integration where re
 
 ## License of contributions
 
-Contributions are accepted under the project license (see [LICENSE](LICENSE), draft SumberDev Attribution License — source-available).
+Contributions are accepted under the project license (see [LICENSE](LICENSE), draft SumberDev Attribution License - source-available).

@@ -150,7 +150,7 @@ pub async fn run(config: Config) -> Result<()> {
         commit = build.commit.unwrap_or("unknown"),
         mode = config.mode.as_str(),
         env = ?config.env,
-        "starting rustwa — {}",
+        "starting rustwa - {}",
         rustwa_core::ATTRIBUTION
     );
     for w in config.warnings() {

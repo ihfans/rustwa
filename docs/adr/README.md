@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADR)
 
-Format: [MADR](https://adr.github.io/madr/) — salin [`0000-template.md`](0000-template.md), beri nomor berikutnya. Bahasa: Indonesia. ADR *Accepted* tidak diedit isinya; buat ADR baru yang men-*supersede*.
+Format: [MADR](https://adr.github.io/madr/) - salin [`0000-template.md`](0000-template.md), beri nomor berikutnya. Bahasa: Indonesia. ADR *Accepted* tidak diedit isinya; buat ADR baru yang men-*supersede*.
 
 | # | Judul | Status |
 | --- | --- | --- |

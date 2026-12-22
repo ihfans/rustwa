@@ -24,7 +24,7 @@ import { StatusPage } from "@/pages/status";
  *
  *   /                      tenant dashboard (DashboardLayout)
  *   /login /setup /status  public pages (PublicLayout)
- *   /admin/*               Super Admin panel — lazy-loaded, separate chunk
+ *   /admin/*               Super Admin panel - lazy-loaded, separate chunk
  */
 export interface RouterContext {
   queryClient: QueryClient;

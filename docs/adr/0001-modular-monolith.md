@@ -7,7 +7,7 @@
 
 ## Konteks dan Masalah
 
-RUSTWA harus bisa di-self-host semudah satu binary/Docker oleh UMKM, tetapi juga dijalankan sebagai Cloud SaaS multi-region dengan beban kampanye besar. Tim inti 2–3 engineer. Bagaimana membagi sistem menjadi unit deploy tanpa menambah kompleksitas operasional yang belum dibutuhkan?
+RUSTWA harus bisa di-self-host semudah satu binary/Docker oleh UMKM, tetapi juga dijalankan sebagai Cloud SaaS multi-region dengan beban kampanye besar. Tim inti 2-3 engineer. Bagaimana membagi sistem menjadi unit deploy tanpa menambah kompleksitas operasional yang belum dibutuhkan?
 
 ## Pendorong Keputusan
 
@@ -19,7 +19,7 @@ RUSTWA harus bisa di-self-host semudah satu binary/Docker oleh UMKM, tetapi juga
 
 ## Opsi yang Dipertimbangkan
 
-1. **Modular monolith** — workspace Cargo multi-crate, satu binary `rustwa-server` dengan mode `all | api | worker`.
+1. **Modular monolith** - workspace Cargo multi-crate, satu binary `rustwa-server` dengan mode `all | api | worker`.
 2. Microservices sejak awal (gateway, session service, campaign service, dll.).
 3. Monolith satu crate tanpa batas modul.
 
@@ -31,7 +31,7 @@ Opsi 1. Satu binary `rustwa-server` (crate `apps/rustwa-server`) yang:
 - `serve --mode api`: hanya HTTP API + dashboard; enqueue job, tidak memproses.
 - `serve --mode worker`: hanya worker job/scheduler + pemegang lease sesi WhatsApp; tanpa listener publik (kecuali health/metrics).
 
-Semua instance berbagi PostgreSQL. Koordinasi lewat database: antrian job (ADR-0002) dan **lease kepemilikan sesi** (`sessions.lease_owner`, `lease_expires_at`) — satu sesi WhatsApp = satu pemilik aktif.
+Semua instance berbagi PostgreSQL. Koordinasi lewat database: antrian job (ADR-0002) dan **lease kepemilikan sesi** (`sessions.lease_owner`, `lease_expires_at`) - satu sesi WhatsApp = satu pemilik aktif.
 
 Logika domain berada di crate library (`crates/rustwa-*`) yang tidak bergantung pada HTTP; `rustwa-api` hanya lapisan route/middleware. Ketergantungan antar crate searah: `core` ← `domain` ← layanan (`session`, `messaging`, `contacts`, …) ← `api`/`apps`.
 
@@ -54,7 +54,7 @@ Logika domain berada di crate library (`crates/rustwa-*`) yang tidak bergantung 
 ### Microservices
 
 - Baik: isolasi kegagalan & scaling per layanan.
-- Buruk: butuh service discovery, message broker, tracing terdistribusi, banyak artefak deploy — bertentangan dengan "Self-Hosted First" dan "Tanpa Kompleksitas Buatan".
+- Buruk: butuh service discovery, message broker, tracing terdistribusi, banyak artefak deploy - bertentangan dengan "Self-Hosted First" dan "Tanpa Kompleksitas Buatan".
 
 ### Monolith satu crate
 

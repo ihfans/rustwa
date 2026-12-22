@@ -396,7 +396,7 @@ impl Config {
         Ok(SecretString::new(String::from(url)))
     }
 
-    /// Validasi file secret (dibaca dari disk) — dipanggil saat startup `serve`.
+    /// Validasi file secret (dibaca dari disk) - dipanggil saat startup `serve`.
     /// Mengembalikan peringatan non-fatal (mis. izin file terlalu longgar).
     pub fn validate_secret_files(&self) -> Result<Vec<String>, ConfigError> {
         let mut warnings = Vec::new();

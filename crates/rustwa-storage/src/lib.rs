@@ -83,7 +83,7 @@ pub async fn connect_with(
     Ok(pool)
 }
 
-/// Jalankan semua migrasi yang belum diterapkan (memakai advisory lock — aman multi-instance).
+/// Jalankan semua migrasi yang belum diterapkan (memakai advisory lock - aman multi-instance).
 pub async fn migrate(pool: &PgPool) -> Result<(), StorageError> {
     MIGRATOR.run(pool).await?;
     Ok(())

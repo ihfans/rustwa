@@ -42,7 +42,7 @@ Opsi 1.
     WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
   ```
 - Setiap transaksi yang menyentuh data tenant menjalankan `SET LOCAL app.tenant_id = '<uuid>'` (atau `set_config(..., true)`) di awal transaksi. Tanpa konteks → `current_setting` NULL → **nol baris** (fail closed).
-- Operasi lintas tenant yang sah (worker antrian, Panel Super Admin agregat) memakai jalur eksplisit: fungsi `SECURITY DEFINER` sempit atau role/kebijakan khusus platform yang diaudit — bukan `BYPASSRLS` pada role aplikasi.
+- Operasi lintas tenant yang sah (worker antrian, Panel Super Admin agregat) memakai jalur eksplisit: fungsi `SECURITY DEFINER` sempit atau role/kebijakan khusus platform yang diaudit - bukan `BYPASSRLS` pada role aplikasi.
 - Role: `rustwa_app` (DML saja, bukan owner tabel, tanpa `BYPASSRLS`), `rustwa_migrator` (DDL, hanya saat migrasi), `rustwa_readonly`, `rustwa_backup`.
 - Indeks komposit diawali `tenant_id`; unique constraint menyertakan `tenant_id` (mis. `(tenant_id, phone_e164)`).
 - Reseller hanya melihat metadata tenant di bawahnya; tidak membaca isi pesan tanpa izin eksplisit tenant.

@@ -1,4 +1,4 @@
-# RUSTWA — Docker Compose (deployment self-hosted dengan default aman)
+# RUSTWA - Docker Compose (deployment self-hosted dengan default aman)
 #
 # Isi: server RUSTWA (api + worker + dashboard), PostgreSQL 16, dan
 # reverse proxy Caddy opsional (profile "caddy").
@@ -84,7 +84,7 @@ services:
     tmpfs:
       - /var/run/postgresql:uid=999,gid=999,mode=0775
       - /tmp
-    # Sengaja TIDAK ada "ports:" — PostgreSQL hanya bisa dijangkau dari jaringan internal.
+    # Sengaja TIDAK ada "ports:" - PostgreSQL hanya bisa dijangkau dari jaringan internal.
     networks: [db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d rustwa -h 127.0.0.1"]

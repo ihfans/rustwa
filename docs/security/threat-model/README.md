@@ -1,6 +1,6 @@
 # Threat Model RUSTWA
 
-> **Status: DRAF v0.1 (2026-12-22) — perlu persetujuan Security Owner (belum ditunjuk).** Kriteria keluar Fase 0 mensyaratkan threat model ini disetujui Security Owner.
+> **Status: DRAF v0.1 (2026-12-22) - perlu persetujuan Security Owner (belum ditunjuk).** Kriteria keluar Fase 0 mensyaratkan threat model ini disetujui Security Owner.
 
 ## Isi
 
@@ -44,4 +44,4 @@
 
 | Versi | Tanggal | Perubahan | Penyetuju |
 | --- | --- | --- | --- |
-| 0.1 | 2026-12-22 | Draf awal Fase 0 | — (Security Owner belum ditunjuk) |
+| 0.1 | 2026-12-22 | Draf awal Fase 0 | - (Security Owner belum ditunjuk) |

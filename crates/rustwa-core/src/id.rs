@@ -1,7 +1,7 @@
 //! ID UUIDv7 dengan prefiks tampilan (mis. `ten_01JF...`).
 //!
 //! Di database ID disimpan sebagai `uuid` biasa. Di API, ID ditampilkan sebagai
-//! `<prefiks>_<26 karakter Crockford base32>` — terurut berdasarkan waktu, aman di URL,
+//! `<prefiks>_<26 karakter Crockford base32>` - terurut berdasarkan waktu, aman di URL,
 //! dan mudah dikenali jenisnya. UUIDv7 **bukan rahasia**: otorisasi tetap wajib.
 
 use std::fmt;

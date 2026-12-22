@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
  * Attribution badge "by:sumberdev".
  * Must be rendered in the tenant dashboard footer, admin panel footer, login
  * page, setup page and other public pages. Only hidden with a valid signed
- * white-label license (not implemented yet — always rendered).
+ * white-label license (not implemented yet - always rendered).
  */
 export const POWERED_BY_TEXT = "by:sumberdev";
 export const POWERED_BY_HREF = "https://sumberdev.com/?ref=rustwa&utm_source=badge";

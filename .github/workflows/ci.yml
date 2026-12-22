@@ -1,4 +1,4 @@
-# RUSTWA CI — quality gates: formatting, lint, tests, supply chain,
+# RUSTWA CI - quality gates: formatting, lint, tests, supply chain,
 # secret scanning and workflow auditing.
 #
 # Every `uses:` is pinned to a full commit SHA (comment = release tag) and kept

@@ -5,4 +5,4 @@ contact_links:
     about: Ask questions, share ideas, show what you built. / Tanya jawab, ide, dan pamer hasil.
   - name: 🔒 Report a security vulnerability / Laporkan celah keamanan
     url: https://github.com/ihfans/rustwa/security/advisories/new
-    about: Please report vulnerabilities privately — never in a public issue. / Laporkan secara privat, jangan di issue publik.
+    about: Please report vulnerabilities privately - never in a public issue. / Laporkan secara privat, jangan di issue publik.

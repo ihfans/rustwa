@@ -1,6 +1,6 @@
 # Aset Kritis (Crown Jewels)
 
-> Draf v0.1 — perlu persetujuan Security Owner (belum ditunjuk).
+> Draf v0.1 - perlu persetujuan Security Owner (belum ditunjuk).
 
 ## A. Aset kritis
 
@@ -32,7 +32,7 @@
 
 | Kelas | Contoh | Aturan |
 | --- | --- | --- |
-| **Rahasia (Secret)** | A1, A2, A4, B1–B8 | Terenkripsi/hash at-rest, tidak pernah di log/respons/diagnostik, constant-time compare |
+| **Rahasia (Secret)** | A1, A2, A4, B1-B8 | Terenkripsi/hash at-rest, tidak pernah di log/respons/diagnostik, constant-time compare |
 | **Pribadi (PII)** | Nomor telepon, nama, email kontak, isi pesan, IP pengguna | RLS, retensi per tenant, akses staf terbatas & tercatat, escape saat ditampilkan |
 | **Internal** | Metrik, konfigurasi non-rahasia, ID | Tidak dipublikasikan, boleh di log |
-| **Publik** | Dokumentasi, `/v1/version`, badge | — |
+| **Publik** | Dokumentasi, `/v1/version`, badge | - |

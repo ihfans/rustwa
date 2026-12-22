@@ -6,7 +6,7 @@
 //!    pemanggil. Token baru juga bisa diterbitkan lewat `rustwa-server setup-token`.
 //! 2. `POST /v1/setup/verify` memanggil [`verify_token`]: perbandingan constant-time, token
 //!    langsung dihanguskan, status menjadi `token_verified`, dan diterbitkan *setup session*
-//!    singkat untuk langkah berikutnya (pembuatan admin pertama — Fase 2).
+//!    singkat untuk langkah berikutnya (pembuatan admin pertama - Fase 2).
 //! 3. Fase 2 memanggil [`complete`] setelah admin pertama dibuat.
 
 use std::net::IpAddr;
@@ -52,7 +52,7 @@ impl SetupStatus {
 /// Hasil [`ensure_token`].
 #[derive(Debug)]
 pub enum EnsureOutcome {
-    /// Setup sudah selesai — tidak ada token.
+    /// Setup sudah selesai - tidak ada token.
     Completed,
     /// Token baru diterbitkan; pemanggil wajib mencetaknya (sekali) ke log/konsol.
     Issued {

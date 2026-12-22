@@ -14,7 +14,7 @@ Butuh ID yang unik global (multi-instance, tanpa koordinasi), ramah indeks B-tre
 - Insert berurutan waktu → indeks tidak terfragmentasi (vs UUIDv4).
 - Dibuat di aplikasi tanpa round-trip DB.
 - Tipe resource terlihat dari ID (mengurangi salah tempel, membantu secret scanner/debug).
-- ID **bukan rahasia** — otorisasi tetap wajib.
+- ID **bukan rahasia** - otorisasi tetap wajib.
 
 ## Opsi yang Dipertimbangkan
 
@@ -53,7 +53,7 @@ Opsi 1.
 ### Konsekuensi
 
 - **Baik:** indeks efisien; ID terbaca; tidak perlu sequence terpusat.
-- **Buruk:** UUIDv7 membocorkan waktu pembuatan (milidetik) — dapat diterima; jangan gunakan ID sebagai rahasia/token.
+- **Buruk:** UUIDv7 membocorkan waktu pembuatan (milidetik) - dapat diterima; jangan gunakan ID sebagai rahasia/token.
 - **Netral:** kolom `uuid` 16 byte, lebih kecil dari `text`.
 
 ### Konfirmasi

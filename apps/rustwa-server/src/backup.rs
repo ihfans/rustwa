@@ -1,5 +1,5 @@
 //! `rustwa-server backup`: `pg_dump` format custom yang langsung dienkripsi
-//! (XChaCha20-Poly1305, streaming per chunk) — plaintext tidak pernah ditulis ke disk.
+//! (XChaCha20-Poly1305, streaming per chunk) - plaintext tidak pernah ditulis ke disk.
 //!
 //! Kunci backup diturunkan dari master key (`RUSTWA_MASTER_KEY_FILE` atau `--key-file`)
 //! dengan pemisahan domain: `SHA-256("rustwa-backup-v1" || master_key)`.

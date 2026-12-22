@@ -10,7 +10,7 @@
 
 ## Konteks dan Masalah
 
-<Jelaskan konteks dan masalah dalam 2–5 kalimat. Bisa berupa pertanyaan.>
+<Jelaskan konteks dan masalah dalam 2-5 kalimat. Bisa berupa pertanyaan.>
 
 ## Pendorong Keputusan
 

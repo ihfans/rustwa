@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 /**
  * Tenant home. Real data arrives with sessions/messages/campaigns
- * (Fase 4–6); until then show honest empty states, never fake numbers.
+ * (Fase 4-6); until then show honest empty states, never fake numbers.
  */
 export function HomePage() {
   const { t } = useTranslation();
