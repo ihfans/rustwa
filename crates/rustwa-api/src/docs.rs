@@ -14,7 +14,7 @@ use crate::routes::{setup, system};
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "RUSTWA API",
+        title = "RustWa API",
         description = "WhatsApp gateway API. Responses use `{success, data, meta}`; errors use `{success: false, error: {code, message, details, request_id}}`. by:sumberdev (https://sumberdev.com)",
     ),
     paths(

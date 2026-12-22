@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (provisional)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA
+- **Pengambil keputusan:** Tim engineering RustWa
 - **Terkait:** ADR-0001, ADR-0006
 
 ## Konteks dan Masalah

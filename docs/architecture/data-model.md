@@ -1,4 +1,4 @@
-# Model Data Awal (ERD) - RUSTWA
+# Model Data Awal (ERD) - RustWa
 
 > Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`.
 

@@ -2,7 +2,7 @@
 
 - **Status:** Proposed - adopsi bersyarat; audit kode penuh wajib sebelum Fase 5
 - **Tanggal:** 2026-12-22 (data dikumpulkan hari ini)
-- **Pengambil keputusan:** Tim engineering RUSTWA; **perlu persetujuan Security Owner (belum ditunjuk)**
+- **Pengambil keputusan:** Tim engineering RustWa; **perlu persetujuan Security Owner (belum ditunjuk)**
 - **Terkait:** ADR-0004, ADR-0005
 
 ## Konteks dan Masalah
@@ -14,7 +14,7 @@ Provider B (WhatsApp Web multi-device, unofficial) membutuhkan klien protokol Wh
 Dijalankan 2026-12-22:
 
 1. `cargo search whatsapp-rust` dan `cargo info whatsapp-rust` (crates.io).
-2. Mengunduh source `whatsapp-rust 0.9.0` + seluruh dependensi (`cargo fetch` di proyek uji terpisah, di luar repo RUSTWA), lalu `grep` (lisensi, `unsafe`, trait storage, API pairing, feature flag), `cargo metadata` (lisensi transitif), `cargo tree`, dan `cargo +1.98.0 check` (fitur default).
+2. Mengunduh source `whatsapp-rust 0.9.0` + seluruh dependensi (`cargo fetch` di proyek uji terpisah, di luar repo RustWa), lalu `grep` (lisensi, `unsafe`, trait storage, API pairing, feature flag), `cargo metadata` (lisensi transitif), `cargo tree`, dan `cargo +1.98.0 check` (fitur default).
 3. GitHub REST API (metadata repo, kontributor, rilis) dan crates.io API (riwayat versi).
 
 **Tidak** dilakukan: membaca kode secara menyeluruh, menjalankan pairing dengan akun nyata, fuzzing, `cargo-geiger`/`cargo-vet`, atau penelusuran asal-usul kode (provenance). Itu bagian dari audit Fase 5 (checklist di bawah).
@@ -28,7 +28,7 @@ Dijalankan 2026-12-22:
 | Versi | Terbaru `0.9.0` (2026-12-18). 12 versi sejak `0.1.0` (2025-10-07); masih **pre-1.0**, minor naik tiap ±1-4 bulan (0.6.0 Mei, 0.7.0 Agu, 0.8.0 30 Nov, 0.9.0 18 Des 2026) → API belum stabil. |
 | Lisensi crate | **MIT** (`Cargo.toml` + file `LICENSE`, "Copyright (c) 2025 João Lucas de Oliveira Lopes"). |
 | Lisensi crate saudara | `wacore`, `wacore-binary`, `wacore-noise`, `wacore-appstate`, `whatsapp-rust-sqlite-storage`, `-tokio-transport`, `-ureq-http-client`: MIT. `waproto`: "MIT AND Apache-2.0". `wacore-libsignal`: **"MIT AND BSD-3-Clause"** - berisi kode aritmetika curve25519 dengan header "Copyright (c) 2016-2021 isis agora lovecruft / Henry de Valence" (BSD-3, `src/curve/LICENSE`). |
-| Lisensi transitif | `cargo metadata` (termasuk dependensi opsional) → semuanya permisif: mayoritas MIT/Apache-2.0, plus BSD-3, ISC, Zlib, Unicode-3.0, Unlicense, **MIT-0** (`borrow-or-share`), **CDLA-Permissive-2.0** (`webpki-roots`, via `ureq`), dan `r-efi` (MIT OR Apache-2.0 OR LGPL-2.1+, bisa dipilih MIT). Tidak ada GPL/AGPL wajib. `deny.toml` RUSTWA perlu menambah `MIT-0` dan `CDLA-Permissive-2.0` ke allowlist bila provider ini diaktifkan. |
+| Lisensi transitif | `cargo metadata` (termasuk dependensi opsional) → semuanya permisif: mayoritas MIT/Apache-2.0, plus BSD-3, ISC, Zlib, Unicode-3.0, Unlicense, **MIT-0** (`borrow-or-share`), **CDLA-Permissive-2.0** (`webpki-roots`, via `ureq`), dan `r-efi` (MIT OR Apache-2.0 OR LGPL-2.1+, bisa dipilih MIT). Tidak ada GPL/AGPL wajib. `deny.toml` RustWa perlu menambah `MIT-0` dan `CDLA-Permissive-2.0` ke allowlist bila provider ini diaktifkan. |
 | Aktivitas repo | Repo milik organisasi `oxidezap`, dibuat 2025-07-01, push terakhir 2026-12-22, tidak diarsipkan. ±1.270 bintang, 237 fork, 11 issue terbuka. |
 | Maintainer | Sangat terpusat: `jlucaso1` ±2.139 dari ±2.474 kontribusi (~86%); kontributor manusia lain ≤26 commit masing-masing; sisanya bot (Copilot, dependabot, codspeed). **Bus factor ≈ 1.** |
 | Fork yang ada | Crate `wa-rs` 0.2.0 di crates.io ("fork of whatsapp-rust with stable Rust support"). |
@@ -40,7 +40,7 @@ Dijalankan 2026-12-22:
 | Persistensi sesi | Trait **`Backend`** (`wacore::store::traits`) = gabungan `SignalStore + AppSyncStore + ProtocolStore + MsgSecretStore + DeviceStore` (±150 metode async di `traits.rs`). Disuntikkan via `with_backend(impl Backend)` / `with_backend_arc(Arc<dyn Backend>)`. Backend bawaan: SQLite (`whatsapp-rust-sqlite-storage`, fitur default `bundled-sqlite` → mengompilasi C SQLite). → **Kita bisa menulis backend PostgreSQL terenkripsi sendiri** (ADR-0004) tanpa file SQLite. |
 | Hook durability | Ada trait `InboundDurabilityHook`, `HistorySyncDurabilityHook`, `GroupNotificationDurabilityHook`, serta trait "admission" (`ConnectAdmission`, `RetryAdmission`, …) - berguna untuk at-least-once dan kontrol beban. |
 | Transport & TLS | Transport/HTTP/runtime bisa diganti. Default: `tokio-websockets` + `rustls` (backend `ring`; opsi `aws-lc-rs`), HTTP `ureq`. |
-| Feature berbahaya | `danger-skip-tls-verify` (mematikan verifikasi TLS) dan `tracing-pii` (log PII) ada sebagai feature. **Wajib dilarang** di build RUSTWA (cek `cargo tree -e features` di CI). Feature lain yang tidak dibutuhkan: `voip*` (di luar lingkup v1), `mobile-*`, `passkey`, `plugins`, `js`. |
+| Feature berbahaya | `danger-skip-tls-verify` (mematikan verifikasi TLS) dan `tracing-pii` (log PII) ada sebagai feature. **Wajib dilarang** di build RustWa (cek `cargo tree -e features` di CI). Feature lain yang tidak dibutuhkan: `voip*` (di luar lingkup v1), `mobile-*`, `passkey`, `plugins`, `js`. |
 | Disclaimer upstream | README: "unofficial client, not affiliated with WhatsApp or Meta… may violate Meta's Terms of Service and could result in account suspension." Terinspirasi whatsmeow & Baileys. |
 | Fitur | README menyebut: pairing QR & kode, sesi persisten, pesan 1:1 & grup E2E, media, reaksi, receipt, history sync, grup/komunitas/newsletter/status, kontrol privasi, panggilan (fitur opsional `voip`). |
 
@@ -92,7 +92,7 @@ Dijalankan 2026-12-22:
 **Lisensi & asal-usul**
 - [ ] Verifikasi asal-usul `wacore-libsignal` - bukan turunan `libsignal` AGPL (bandingkan kode, riwayat git, catatan penulis).
 - [ ] Cek header lisensi tiap file (tidak berasumsi seragam); catat semua file non-MIT.
-- [ ] `cargo deny check licenses` dengan konfigurasi RUSTWA; putuskan allowlist `MIT-0`, `CDLA-Permissive-2.0`.
+- [ ] `cargo deny check licenses` dengan konfigurasi RustWa; putuskan allowlist `MIT-0`, `CDLA-Permissive-2.0`.
 - [ ] Siapkan teks NOTICE (MIT + BSD-3 curve25519 + Apache-2.0 waproto).
 
 **Rantai pasok**
@@ -113,7 +113,7 @@ Dijalankan 2026-12-22:
 **Kesesuaian arsitektur**
 - [ ] Prototipe `Backend` PostgreSQL terenkripsi + RLS; ukur latensi operasi Signal paling sering.
 - [ ] Integrasi lease sesi: pastikan satu sesi tidak pernah aktif di dua worker (kunci Signal korup bila ganda).
-- [ ] Peta event pustaka → event standar RUSTWA dan status sesi, termasuk `BANNED_OR_LOGGED_OUT`.
+- [ ] Peta event pustaka → event standar RustWa dan status sesi, termasuk `BANNED_OR_LOGGED_OUT`.
 - [ ] Pairing QR & kode dengan akun uji; timeout, pembatalan, kedaluwarsa.
 - [ ] Reconnect/backoff, graceful shutdown, pemulihan setelah restart.
 - [ ] Ukur memori/CPU per sesi (10, 100, 500 sesi) vs target kinerja per sesi (belum ditetapkan).

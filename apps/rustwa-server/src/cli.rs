@@ -9,7 +9,7 @@ use rustwa_config::Mode;
 #[command(
     name = "rustwa-server",
     version,
-    about = "RUSTWA - WhatsApp gateway server (API + worker + dashboard). by:sumberdev",
+    about = "RustWa - WhatsApp gateway server (API + worker + dashboard). by:sumberdev",
     after_help = "Configuration is read from RUSTWA_* environment variables (and an optional TOML file).\nSee .env.example for all options."
 )]
 pub struct Cli {

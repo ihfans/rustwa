@@ -1,6 +1,6 @@
-# RUSTWA - Docker Compose (deployment self-hosted dengan default aman)
+# RustWa - Docker Compose (deployment self-hosted dengan default aman)
 #
-# Isi: server RUSTWA (api + worker + dashboard), PostgreSQL 16, dan
+# Isi: server RustWa (api + worker + dashboard), PostgreSQL 16, dan
 # reverse proxy Caddy opsional (profile "caddy").
 #
 # Langkah pertama (sekali):

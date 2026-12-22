@@ -1,6 +1,6 @@
 # deploy/
 
-RUSTWA deployment artifacts: container image, Docker Compose stack, PostgreSQL roles and a systemd unit.
+RustWa deployment artifacts: container image, Docker Compose stack, PostgreSQL roles and a systemd unit.
 
 | Path | Contents |
 | --- | --- |

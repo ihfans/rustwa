@@ -1,4 +1,4 @@
-# Arsitektur RUSTWA - Ringkasan
+# Arsitektur RustWa - Ringkasan
 
 > Draf v0.1 (2026-12-22). Keputusan detail ada di [ADR](../adr/README.md). Model data: [data-model.md](data-model.md). Keamanan: [threat model](../security/threat-model/README.md).
 

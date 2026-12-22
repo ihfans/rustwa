@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Init script image resmi postgres (docker-entrypoint-initdb.d).
-# Dijalankan SEKALI saat volume data kosong: membuat role RUSTWA terpisah
+# Dijalankan SEKALI saat volume data kosong: membuat role RustWa terpisah
 # (prinsip least privilege) dan mengisi password dari Docker secrets.
 set -euo pipefail
 

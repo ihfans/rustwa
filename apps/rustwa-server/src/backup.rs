@@ -151,7 +151,7 @@ where
     let cipher = key.cipher();
     let mut header = [0u8; HEADER_LEN];
     if read_full(&mut input, &mut header).await? != HEADER_LEN || &header[..4] != MAGIC {
-        bail!("not a RUSTWA backup file");
+        bail!("not a RustWa backup file");
     }
     if header[4] != VERSION {
         bail!("unsupported backup format version {}", header[4]);

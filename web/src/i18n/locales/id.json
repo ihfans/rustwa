@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "RUSTWA",
+    "appName": "RustWa",
     "skipToContent": "Lewati ke konten utama",
     "openMenu": "Buka menu",
     "closeMenu": "Tutup menu",
@@ -73,7 +73,7 @@
   },
   "login": {
     "title": "Masuk",
-    "subtitle": "Masuk ke ruang kerja RUSTWA Anda.",
+    "subtitle": "Masuk ke ruang kerja RustWa Anda.",
     "email": "Email",
     "password": "Kata sandi",
     "submit": "Masuk",

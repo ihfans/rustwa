@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (provisional) - bisa ditinjau
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA
+- **Pengambil keputusan:** Tim engineering RustWa
 - **Terkait:** ADR-0002, ADR-0003
 
 ## Konteks dan Masalah

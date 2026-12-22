@@ -1,4 +1,4 @@
-# cargo-deny - kebijakan dependensi RUSTWA (advisory, lisensi, larangan crate, sumber)
+# cargo-deny - kebijakan dependensi RustWa (advisory, lisensi, larangan crate, sumber)
 # Format: cargo-deny >= 0.18 (diuji dengan 0.20.2).
 # Jalankan: cargo deny check            (semua)
 #           cargo deny check licenses   (lisensi saja)

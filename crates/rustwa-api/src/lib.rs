@@ -1,4 +1,4 @@
-//! Lapisan HTTP RUSTWA: router Axum, middleware, format respons standar, OpenAPI, dashboard
+//! Lapisan HTTP RustWa: router Axum, middleware, format respons standar, OpenAPI, dashboard
 //! tertanam.
 
 pub mod context;

@@ -1,5 +1,5 @@
 /**
- * Minimal API client for the RUSTWA backend.
+ * Minimal API client for the RustWa backend.
  *
  * Understands the standard envelope:
  *   success: { success: true, data, meta }

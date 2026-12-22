@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# RUSTWA - setup lingkungan development lokal.
+# RustWa - setup lingkungan development lokal.
 #
 #   scripts/dev-setup.sh            # cek tool, buat DB dev/test, master key, .env, deps web
 #   scripts/dev-setup.sh --check    # hanya cek tool
@@ -92,7 +92,7 @@ if ! psql -X -d postgres -tAc 'select 1' >/dev/null 2>&1; then
 fi
 pgver="$(psql -X -d postgres -tAc 'show server_version_num')"
 if (( pgver < 160000 )); then
-  warn "PostgreSQL server $pgver < 16 - RUSTWA menargetkan PostgreSQL 16"
+  warn "PostgreSQL server $pgver < 16 - RustWa menargetkan PostgreSQL 16"
 else
   ok "PostgreSQL server $(psql -X -d postgres -tAc 'show server_version')"
 fi

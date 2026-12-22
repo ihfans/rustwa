@@ -1,4 +1,4 @@
-//! Binary utama RUSTWA (by:sumberdev).
+//! Binary utama RustWa (by:sumberdev).
 
 mod backup;
 mod cli;

@@ -1,4 +1,4 @@
-//! Konfigurasi RUSTWA.
+//! Konfigurasi RustWa.
 //!
 //! Sumber (urutan prioritas naik): default bawaan → file TOML (`--config` / `RUSTWA_CONFIG_FILE`)
 //! → variabel lingkungan `RUSTWA_*` (+ `DATABASE_URL`) → override dari flag CLI.

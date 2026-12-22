@@ -1,4 +1,4 @@
-# Konteks build Docker RUSTWA - kecualikan semua yang tidak dibutuhkan
+# Konteks build Docker RustWa - kecualikan semua yang tidak dibutuhkan
 # dan semua yang berpotensi berisi secret.
 .git
 .github

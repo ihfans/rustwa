@@ -1,17 +1,17 @@
-# gitleaks - konfigurasi secret scanning RUSTWA (dijalankan lokal & di CI)
+# gitleaks - konfigurasi secret scanning RustWa (dijalankan lokal & di CI)
 # Jalankan lokal:  gitleaks git --config .gitleaks.toml --redact .
 #                  gitleaks dir --config .gitleaks.toml --redact .
 
-title = "RUSTWA gitleaks config"
+title = "RustWa gitleaks config"
 
-# Pakai seluruh aturan bawaan gitleaks lalu tambahkan aturan khusus RUSTWA.
+# Pakai seluruh aturan bawaan gitleaks lalu tambahkan aturan khusus RustWa.
 [extend]
 useDefault = true
 
-# API key RUSTWA (prefix rwk_live_ / rwk_test_).
+# API key RustWa (prefix rwk_live_ / rwk_test_).
 [[rules]]
 id = "rustwa-api-key"
-description = "RUSTWA API key"
+description = "RustWa API key"
 regex = '''\brwk_(?:live|test)_[A-Za-z0-9_-]{20,}\b'''
 keywords = ["rwk_live_", "rwk_test_"]
 tags = ["rustwa", "api-key"]
@@ -19,7 +19,7 @@ tags = ["rustwa", "api-key"]
 # Master key yang ditulis langsung di env/config (harus lewat RUSTWA_MASTER_KEY_FILE).
 [[rules]]
 id = "rustwa-master-key-assignment"
-description = "Master key RUSTWA ditulis langsung (seharusnya lewat *_FILE)"
+description = "Master key RustWa ditulis langsung (seharusnya lewat *_FILE)"
 regex = '''(?i)\bRUSTWA_MASTER_KEY\s*[=:]\s*['"]?[A-Za-z0-9+/=_-]{32,}'''
 keywords = ["rustwa_master_key"]
 tags = ["rustwa", "key"]

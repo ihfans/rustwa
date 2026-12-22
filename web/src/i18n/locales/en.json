@@ -1,6 +1,6 @@
 {
   "common": {
-    "appName": "RUSTWA",
+    "appName": "RustWa",
     "skipToContent": "Skip to main content",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
@@ -73,7 +73,7 @@
   },
   "login": {
     "title": "Sign in",
-    "subtitle": "Sign in to your RUSTWA workspace.",
+    "subtitle": "Sign in to your RustWa workspace.",
     "email": "Email",
     "password": "Password",
     "submit": "Sign in",

@@ -1,9 +1,9 @@
 -- =============================================================================
--- RUSTWA - role database terpisah (least privilege)
+-- RustWa - role database terpisah (least privilege)
 -- =============================================================================
 --
 -- Jalankan SEBAGAI SUPERUSER (atau role dengan CREATEROLE + owner database),
--- terhubung ke database RUSTWA target:
+-- terhubung ke database RustWa target:
 --
 --   psql -v ON_ERROR_STOP=1 -d rustwa -f deploy/postgres/roles.sql
 --
@@ -74,7 +74,7 @@ ALTER ROLE rustwa_backup PASSWORD :'backup_password';
 GRANT pg_read_all_data TO rustwa_backup;
 
 -- -----------------------------------------------------------------------------
--- 2. Database - CONNECT hanya untuk role RUSTWA; PUBLIC dicabut.
+-- 2. Database - CONNECT hanya untuk role RustWa; PUBLIC dicabut.
 -- -----------------------------------------------------------------------------
 DO $$
 BEGIN

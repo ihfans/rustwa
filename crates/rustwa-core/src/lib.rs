@@ -1,4 +1,4 @@
-//! Tipe dasar RUSTWA: error dengan kode stabil, ID UUIDv7 berprefiks, pembungkus secret,
+//! Tipe dasar RustWa: error dengan kode stabil, ID UUIDv7 berprefiks, pembungkus secret,
 //! dan utilitas token. Crate ini sengaja tidak bergantung pada detail HTTP atau database.
 
 pub mod error;

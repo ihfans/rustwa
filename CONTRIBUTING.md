@@ -1,6 +1,6 @@
-# Contributing to RUSTWA
+# Contributing to RustWa
 
-Thanks for your interest! RUSTWA is **pre-alpha**; expect breaking changes. Please read this guide, the [Code of Conduct](CODE_OF_CONDUCT.md) and the [Security Policy](SECURITY.md) before contributing.
+Thanks for your interest! RustWa is **pre-alpha**; expect breaking changes. Please read this guide, the [Code of Conduct](CODE_OF_CONDUCT.md) and the [Security Policy](SECURITY.md) before contributing.
 
 ## Ground rules
 

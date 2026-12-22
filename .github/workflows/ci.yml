@@ -1,4 +1,4 @@
-# RUSTWA CI - quality gates: formatting, lint, tests, supply chain,
+# RustWa CI - quality gates: formatting, lint, tests, supply chain,
 # secret scanning and workflow auditing.
 #
 # Every `uses:` is pinned to a full commit SHA (comment = release tag) and kept
@@ -82,7 +82,7 @@ jobs:
         run: |
           if [ ! -f web/dist/index.html ]; then
             mkdir -p web/dist
-            printf '<!doctype html><title>RUSTWA</title>\n' > web/dist/index.html
+            printf '<!doctype html><title>RustWa</title>\n' > web/dist/index.html
           fi
 
       - name: cargo fmt

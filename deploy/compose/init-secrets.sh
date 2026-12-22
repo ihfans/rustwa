@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Membuat file secret untuk Docker Compose RUSTWA di deploy/compose/secrets/.
+# Membuat file secret untuk Docker Compose RustWa di deploy/compose/secrets/.
 # Idempoten: file yang sudah ada TIDAK ditimpa (master key yang hilang/tertimpa
 # berarti data terenkripsi tidak bisa dibuka lagi - backup file ini!).
 set -euo pipefail

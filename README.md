@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/logo.webp" alt="RUSTWA - self-hosted WhatsApp gateway in Rust" width="160" />
+  <img src="docs/assets/logo.webp" alt="RustWa - self-hosted WhatsApp gateway in Rust" width="160" />
 </p>
 
-<h1 align="center">RUSTWA</h1>
+<h1 align="center">RustWa</h1>
 
 <p align="center"><strong>Self-hosted WhatsApp gateway, CRM &amp; broadcast campaigns - built in Rust.</strong></p>
 
@@ -22,11 +22,11 @@
   <a href="#-bahasa-indonesia">Bahasa Indonesia</a>
 </p>
 
-**RUSTWA** is a self-hosted **WhatsApp gateway** and **WhatsApp API** server written in Rust. It gives you one **REST API** for WhatsApp sessions, sending and receiving messages, real-time events and **webhooks**, plus a built-in **CRM** for contacts and **broadcast / bulk messaging with opt-in** consent. It is **multi-tenant** from day one - run it for yourself, for your company, or for many clients as an agency - and it supports both the **official WhatsApp Cloud API** and an (unofficial) **WhatsApp Web multi-device** provider. Self-host it on your own server and keep your data under your control.
+**RustWa** is a self-hosted **WhatsApp gateway** and **WhatsApp API** server written in Rust. It gives you one **REST API** for WhatsApp sessions, sending and receiving messages, real-time events and **webhooks**, plus a built-in **CRM** for contacts and **broadcast / bulk messaging with opt-in** consent. It is **multi-tenant** from day one - run it for yourself, for your company, or for many clients as an agency - and it supports both the **official WhatsApp Cloud API** and an (unofficial) **WhatsApp Web multi-device** provider. Self-host it on your own server and keep your data under your control.
 
-> ⚠️ **Pre-alpha.** RUSTWA is under active development and is **not production ready**. APIs, database schema and configuration will change without notice.
+> ⚠️ **Pre-alpha.** RustWa is under active development and is **not production ready**. APIs, database schema and configuration will change without notice.
 
-> **Name.** "RUSTWA" is a working name; the final product name may change.
+> **Name.** "RustWa" is a working name; the final product name may change.
 
 ---
 
@@ -52,9 +52,9 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Campaigns | Opt-in broadcast campaigns, templates, scheduled & recurring messages, auto-reply | 🗓 |
 | Platform | Super Admin console, abuse monitoring, optional cloud/billing mode | 🗓 |
 
-## Why RUSTWA
+## Why RustWa
 
-- **Consent-first, honest messaging.** No "anti-ban" promises, ever. RUSTWA does not build features meant to evade spam detection (number rotation, filter-dodging spintax, device-fingerprint spoofing). Campaigns are for contacts who opted in, and opt-outs are honoured.
+- **Consent-first, honest messaging.** No "anti-ban" promises, ever. RustWa does not build features meant to evade spam detection (number rotation, filter-dodging spintax, device-fingerprint spoofing). Campaigns are for contacts who opted in, and opt-outs are honoured.
 - **Self-host your data.** Your contacts, conversations and session keys stay on infrastructure you control. One lightweight Rust binary plus PostgreSQL - no extra services required.
 - **Multi-tenant for agencies.** Serve many clients from one installation with tenant isolation enforced both in the application and by PostgreSQL Row-Level Security.
 - **API first.** The dashboard is just another API client; anything you can click you can automate.
@@ -84,7 +84,7 @@ Open **http://127.0.0.1:8080**. On first start the instance is **locked** and a 
 
 ### Docker Compose
 
-See [`deploy/README.md`](deploy/README.md) for running RUSTWA with Docker Compose (and systemd).
+See [`deploy/README.md`](deploy/README.md) for running RustWa with Docker Compose (and systemd).
 
 ### Quality gates
 
@@ -100,7 +100,7 @@ pnpm -C web lint && pnpm -C web typecheck && pnpm -C web test
 
 ## Architecture
 
-RUSTWA is a **modular monolith**: a Cargo workspace of focused crates compiled into one `rustwa-server` binary that can run as API, worker, or both. PostgreSQL is the only required dependency - it stores data and also powers the job queue. Messaging providers plug in behind a capability-based abstraction, so unsupported features return a clear error instead of a fake success.
+RustWa is a **modular monolith**: a Cargo workspace of focused crates compiled into one `rustwa-server` binary that can run as API, worker, or both. PostgreSQL is the only required dependency - it stores data and also powers the job queue. Messaging providers plug in behind a capability-based abstraction, so unsupported features return a clear error instead of a fake success.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Data model](docs/architecture/data-model.md)
@@ -126,9 +126,9 @@ Follow progress and share ideas in [GitHub Discussions](https://github.com/ihfan
 
 ## ⚠️ Disclaimer - unofficial provider
 
-RUSTWA is **not affiliated with, endorsed by, or sponsored by WhatsApp or Meta Platforms, Inc.** "WhatsApp" is a trademark of its respective owner; it is used here only to describe compatibility.
+RustWa is **not affiliated with, endorsed by, or sponsored by WhatsApp or Meta Platforms, Inc.** "WhatsApp" is a trademark of its respective owner; it is used here only to describe compatibility.
 
-RUSTWA will support two kinds of connections:
+RustWa will support two kinds of connections:
 
 - **Official** - Meta's WhatsApp Business Platform (Cloud API). Recommended for production and high-volume messaging.
 - **Unofficial** (`web_unofficial`) - a WhatsApp Web multi-device adapter based on a reverse-engineered protocol. Using it may violate WhatsApp's Terms of Service and **your account or number may be blocked**. There is no guarantee of availability or compatibility. It is isolated behind a Cargo feature flag, requires explicit risk acknowledgement, and has global and per-tenant kill switches.
@@ -139,7 +139,7 @@ Please **do not** report vulnerabilities in public issues. Use GitHub **Private 
 
 ## Contributing
 
-<img src="docs/assets/mascot.webp" alt="RUSTWA mascot" width="180" align="right" />
+<img src="docs/assets/mascot.webp" alt="RustWa mascot" width="180" align="right" />
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) (Conventional Commits, DCO sign-off, quality gates) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
@@ -159,7 +159,7 @@ Third-party notices: [NOTICE](NOTICE).
 
 ## 🇮🇩 Bahasa Indonesia
 
-**RUSTWA** adalah **gateway WhatsApp** dan server **API WhatsApp** yang bisa di-**self-host**, dibuat dengan Rust oleh [SumberDev](https://sumberdev.com). Cocok untuk **UMKM**, **agency**, dan **developer** yang butuh:
+**RustWa** adalah **gateway WhatsApp** dan server **API WhatsApp** yang bisa di-**self-host**, dibuat dengan Rust oleh [SumberDev](https://sumberdev.com). Cocok untuk **UMKM**, **agency**, dan **developer** yang butuh:
 
 - **Kirim pesan massal / blast WhatsApp** - hanya ke kontak yang sudah memberi izin (opt-in), dengan dukungan berhenti berlangganan (opt-out).
 - **Kontak pelanggan (CRM ringan)** - field kustom, tag, segmen, impor/ekspor.
@@ -172,7 +172,7 @@ Third-party notices: [NOTICE](NOTICE).
 
 **Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://127.0.0.1:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
 
-**Penting:** RUSTWA tidak berafiliasi dengan dan tidak didukung oleh WhatsApp/Meta. Provider WhatsApp Web bersifat **tidak resmi** dan berisiko **akun/nomor diblokir**; untuk produksi dan volume besar gunakan Cloud API resmi. RUSTWA **tidak** menjual fitur "anti-banned".
+**Penting:** RustWa tidak berafiliasi dengan dan tidak didukung oleh WhatsApp/Meta. Provider WhatsApp Web bersifat **tidak resmi** dan berisiko **akun/nomor diblokir**; untuk produksi dan volume besar gunakan Cloud API resmi. RustWa **tidak** menjual fitur "anti-banned".
 
 **Lisensi:** *source-available* dengan SumberDev Attribution License (draf) - gratis dipakai, termasuk untuk komersial, asalkan badge `by:sumberdev` tetap tampil. Lihat [LICENSE](LICENSE).
 

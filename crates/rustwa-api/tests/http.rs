@@ -394,7 +394,7 @@ async fn dashboard_and_docs() {
             .unwrap()
             .contains("cdn.jsdelivr.net")
     );
-    assert!(String::from_utf8(body).unwrap().contains("RUSTWA API"));
+    assert!(String::from_utf8(body).unwrap().contains("RustWa API"));
     db.cleanup().await;
 }
 

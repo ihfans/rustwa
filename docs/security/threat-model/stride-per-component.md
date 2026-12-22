@@ -109,7 +109,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-PW-1 | I | Kunci sesi (state Signal) dicuri dari DB/backup | S/K | Backend storage RUSTWA terenkripsi DEK tenant, tidak bisa diekspor, `zeroize` |
+| T-PW-1 | I | Kunci sesi (state Signal) dicuri dari DB/backup | S/K | Backend storage RustWa terenkripsi DEK tenant, tidak bisa diekspor, `zeroize` |
 | T-PW-2 | T | Pustaka upstream terkompromi (rilis berbahaya) | R/K | Pin eksak, vendor/mirror, `cargo vet`, review dua orang tiap upgrade, rencana fork (ADR-0008) |
 | T-PW-3 | E | Bug memori/parser pada input dari server/peer WhatsApp | S/T | Audit `unsafe`, fuzzing parser biner/protobuf, batas dekompresi, isolasi panic |
 | T-PW-4 | I | Log PII/kunci oleh pustaka (feature `tracing-pii`) | S/T | Larang feature di CI, filter target log pustaka |

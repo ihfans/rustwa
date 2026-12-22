@@ -2,12 +2,12 @@
 
 - **Status:** Proposed (detail trait difinalkan di Fase 3)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA
+- **Pengambil keputusan:** Tim engineering RustWa
 - **Terkait:** ADR-0001, ADR-0008
 
 ## Konteks dan Masalah
 
-RUSTWA mendukung beberapa jalur koneksi: Cloud API resmi Meta, adapter WhatsApp Web multi-device unofficial, sandbox/mock, dan kelak BSP lain/Telegram/email/SMS. Kemampuan tiap provider berbeda (template, tombol interaktif, grup, reaksi). Bagaimana layanan aplikasi (messaging, campaigns, session) tetap tidak bergantung pada provider tertentu, tanpa memberi "sukses palsu" untuk fitur yang tidak didukung?
+RustWa mendukung beberapa jalur koneksi: Cloud API resmi Meta, adapter WhatsApp Web multi-device unofficial, sandbox/mock, dan kelak BSP lain/Telegram/email/SMS. Kemampuan tiap provider berbeda (template, tombol interaktif, grup, reaksi). Bagaimana layanan aplikasi (messaging, campaigns, session) tetap tidak bergantung pada provider tertentu, tanpa memberi "sukses palsu" untuk fitur yang tidak didukung?
 
 ## Pendorong Keputusan
 
@@ -40,11 +40,11 @@ Opsi 1.
   }
   ```
 - `CapabilitySet` dicek **sebelum** enqueue di layanan aplikasi dan diekspos ke API/dashboard (`GET /v1/sessions/{id}` menyertakan `capabilities`), sehingga UI menyembunyikan fitur tak didukung.
-- `ProviderError` dipetakan ke kode error stabil (`CAPABILITY_NOT_SUPPORTED`, `PROVIDER_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `SESSION_LOGGED_OUT`, `RESULT_UNKNOWN`, …). Status provider dipetakan ke siklus hidup pesan standar RUSTWA; hasil tak pasti → `UNKNOWN` (tidak retry buta).
+- `ProviderError` dipetakan ke kode error stabil (`CAPABILITY_NOT_SUPPORTED`, `PROVIDER_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `SESSION_LOGGED_OUT`, `RESULT_UNKNOWN`, …). Status provider dipetakan ke siklus hidup pesan standar RustWa; hasil tak pasti → `UNKNOWN` (tidak retry buta).
 - **Registry** di `rustwa-session`: memilih adapter berdasarkan `provider_type` sesi; provider yang di-kill-switch atau tidak dikompilasi → error eksplisit.
 - Crate terpisah: `rustwa-provider-cloud` (Meta Cloud API), `rustwa-provider-web` (unofficial, `whatsapp-rust`), `rustwa-provider-sandbox` (atau modul di `rustwa-provider` di balik feature `sandbox`).
 - `rustwa-provider-web` hanya ter-link bila feature Cargo `provider-web` di `apps/rustwa-server` aktif. Tipe dari `whatsapp-rust` **tidak boleh** muncul di API publik crate lain (adapter menerjemahkan ke tipe netral).
-- Penyimpanan state sesi provider (mis. kunci Signal untuk unofficial) lewat trait storage milik RUSTWA yang mengenkripsi dengan DEK tenant (ADR-0004), bukan file SQLite bawaan pustaka.
+- Penyimpanan state sesi provider (mis. kunci Signal untuk unofficial) lewat trait storage milik RustWa yang mengenkripsi dengan DEK tenant (ADR-0004), bukan file SQLite bawaan pustaka.
 - Kill switch: flag global (Super Admin) + per tenant + per region (Cloud) dicek saat connect dan saat send.
 
 ### Konsekuensi

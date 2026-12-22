@@ -1,6 +1,6 @@
 [package]
 name = "rustwa-server"
-description = "RUSTWA server: API + worker + embedded dashboard (by:sumberdev)"
+description = "RustWa server: API + worker + embedded dashboard (by:sumberdev)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

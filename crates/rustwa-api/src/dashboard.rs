@@ -29,11 +29,11 @@ const FALLBACK_HTML: &str = r#"<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RUSTWA</title>
+<title>RustWa</title>
 </head>
 <body>
 <main>
-<h1>RUSTWA</h1>
+<h1>RustWa</h1>
 <p>The API server is running, but the web dashboard was not included in this build.</p>
 <p>Build it with <code>pnpm -C web install &amp;&amp; pnpm -C web build</code>, then rebuild the server.</p>
 <ul>

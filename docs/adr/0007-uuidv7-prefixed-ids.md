@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (provisional)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA
+- **Pengambil keputusan:** Tim engineering RustWa
 - **Terkait:** [Model data](../architecture/data-model.md); ADR-0003
 
 ## Konteks dan Masalah

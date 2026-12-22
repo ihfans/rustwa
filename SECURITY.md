@@ -1,6 +1,6 @@
 # Security Policy
 
-RUSTWA handles WhatsApp session keys, provider tokens, contact data and message content for many tenants. We take vulnerability reports seriously and appreciate coordinated disclosure.
+RustWa handles WhatsApp session keys, provider tokens, contact data and message content for many tenants. We take vulnerability reports seriously and appreciate coordinated disclosure.
 
 > **Status:** pre-alpha. There are no supported releases yet. This policy applies to the `main` branch and, once released, to every supported version.
 

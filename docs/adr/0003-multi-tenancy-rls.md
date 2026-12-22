@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (provisional)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA; perlu persetujuan Security Owner (belum ditunjuk)
+- **Pengambil keputusan:** Tim engineering RustWa; perlu persetujuan Security Owner (belum ditunjuk)
 - **Terkait:** ADR-0006, ADR-0007
 
 ## Konteks dan Masalah

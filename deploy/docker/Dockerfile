@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 #
-# RUSTWA - multi-stage, multi-arch production image (linux/amd64, linux/arm64).
+# RustWa - multi-stage, multi-arch production image (linux/amd64, linux/arm64).
 # Static musl binary on a distroless/static base, running as a fixed non-root
 # UID, with no shell or package manager to minimise the attack surface.
 #
@@ -92,7 +92,7 @@ RUN install -d -m 0750 -o 10001 -g 10001 /out/var/lib/rustwa
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runtime
 
 LABEL org.opencontainers.image.title="rustwa" \
-      org.opencontainers.image.description="RUSTWA - WhatsApp gateway multi-tenant (by sumberdev)" \
+      org.opencontainers.image.description="RustWa - WhatsApp gateway multi-tenant (by sumberdev)" \
       org.opencontainers.image.source="https://github.com/ihfans/rustwa" \
       org.opencontainers.image.vendor="sumberdev"
 

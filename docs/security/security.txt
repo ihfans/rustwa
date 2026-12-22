@@ -1,4 +1,4 @@
-# EXAMPLE - RFC 9116 security.txt for RUSTWA / SumberDev.
+# EXAMPLE - RFC 9116 security.txt for RustWa / SumberDev.
 # Served at: https://<domain>/.well-known/security.txt
 # PLACEHOLDER VALUES: the mailbox, PGP key and URLs are not provisioned yet.
 # Before publishing: provision the mailbox, publish the key, set real URLs,

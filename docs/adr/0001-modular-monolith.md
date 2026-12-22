@@ -2,12 +2,12 @@
 
 - **Status:** Accepted (provisional)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA (review arsitektur Fase 0 belum dilakukan)
+- **Pengambil keputusan:** Tim engineering RustWa (review arsitektur Fase 0 belum dilakukan)
 - **Terkait:** [Architecture overview](../architecture/overview.md); ADR-0002, ADR-0006
 
 ## Konteks dan Masalah
 
-RUSTWA harus bisa di-self-host semudah satu binary/Docker oleh UMKM, tetapi juga dijalankan sebagai Cloud SaaS multi-region dengan beban kampanye besar. Tim inti 2-3 engineer. Bagaimana membagi sistem menjadi unit deploy tanpa menambah kompleksitas operasional yang belum dibutuhkan?
+RustWa harus bisa di-self-host semudah satu binary/Docker oleh UMKM, tetapi juga dijalankan sebagai Cloud SaaS multi-region dengan beban kampanye besar. Tim inti 2-3 engineer. Bagaimana membagi sistem menjadi unit deploy tanpa menambah kompleksitas operasional yang belum dibutuhkan?
 
 ## Pendorong Keputusan
 

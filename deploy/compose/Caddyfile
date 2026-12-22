@@ -1,4 +1,4 @@
-# Caddy - reverse proxy TLS otomatis untuk RUSTWA (profile "caddy").
+# Caddy - reverse proxy TLS otomatis untuk RustWa (profile "caddy").
 # Domain dari env RUSTWA_DOMAIN (default "localhost" -> sertifikat CA internal).
 {
 	email {$ACME_EMAIL}

@@ -2,12 +2,12 @@
 
 - **Status:** Accepted (provisional)
 - **Tanggal:** 2026-12-22
-- **Pengambil keputusan:** Tim engineering RUSTWA; perlu persetujuan Security Owner (belum ditunjuk)
+- **Pengambil keputusan:** Tim engineering RustWa; perlu persetujuan Security Owner (belum ditunjuk)
 - **Terkait:** ADR-0003
 
 ## Konteks dan Masalah
 
-RUSTWA menyimpan rahasia bernilai tinggi: kunci sesi WhatsApp (unofficial), token Meta, secret webhook, TOTP, config kanal notifikasi, dan (opsional) isi pesan & field kontak sensitif. Dump database yang dicuri tidak boleh membuka rahasia tersebut. Penghapusan tenant harus bisa dilakukan dengan crypto-shredding. Bagaimana struktur kunci dan abstraksi KMS-nya?
+RustWa menyimpan rahasia bernilai tinggi: kunci sesi WhatsApp (unofficial), token Meta, secret webhook, TOTP, config kanal notifikasi, dan (opsional) isi pesan & field kontak sensitif. Dump database yang dicuri tidak boleh membuka rahasia tersebut. Penghapusan tenant harus bisa dilakukan dengan crypto-shredding. Bagaimana struktur kunci dan abstraksi KMS-nya?
 
 ## Pendorong Keputusan
 

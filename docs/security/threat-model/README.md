@@ -1,4 +1,4 @@
-# Threat Model RUSTWA
+# Threat Model RustWa
 
 > **Status: DRAF v0.1 (2026-12-22) - perlu persetujuan Security Owner (belum ditunjuk).** Kriteria keluar Fase 0 mensyaratkan threat model ini disetujui Security Owner.
 
@@ -28,7 +28,7 @@
 
 ## Asumsi
 
-- Reverse proxy/TLS dikonfigurasi benar (atau RUSTWA menolak start non-HTTPS di production).
+- Reverse proxy/TLS dikonfigurasi benar (atau RustWa menolak start non-HTTPS di production).
 - PostgreSQL tidak terekspos ke internet; role DB terpisah.
 - File KEK disimpan dengan izin `0600` di host/secret store terpisah dari backup DB.
 - Self-host: operator bertanggung jawab atas patch OS & firewall (panduan disediakan).
