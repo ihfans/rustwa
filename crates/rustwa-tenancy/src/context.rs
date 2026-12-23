@@ -70,6 +70,9 @@ pub struct TenantAccess {
     /// Tenant-wide network allowlist. Empty = no restriction.
     pub ip_allowlist: Vec<IpNet>,
     pub idle_timeout_minutes: Option<i32>,
+    pub max_session_hours: Option<i32>,
+    /// People need a second factor to work in this tenant.
+    pub require_2fa: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -80,6 +83,8 @@ struct AccessRow {
     role: Option<String>,
     ip_allowlist: Vec<String>,
     idle_timeout_minutes: Option<i32>,
+    max_session_hours: Option<i32>,
+    require_2fa: bool,
 }
 
 impl AccessRow {
@@ -92,6 +97,8 @@ impl AccessRow {
             role,
             ip_allowlist: parse_networks(&self.ip_allowlist)?,
             idle_timeout_minutes: self.idle_timeout_minutes,
+            max_session_hours: self.max_session_hours,
+            require_2fa: self.require_2fa,
         })
     }
 }
@@ -130,7 +137,8 @@ impl TenantAccess {
         let row: Option<AccessRow> = sqlx::query_as(
             "SELECT t.name, t.slug, t.status, m.role,
                     coalesce(s.ip_allowlist::text[], '{}') AS ip_allowlist,
-                    s.idle_timeout_minutes
+                    s.idle_timeout_minutes, s.max_session_hours,
+                    coalesce(s.require_2fa, false) AS require_2fa
              FROM tenant_memberships m
              JOIN tenants t ON t.id = m.tenant_id
              LEFT JOIN security_settings s ON s.tenant_id = t.id
@@ -194,7 +202,8 @@ impl ApiKeyAccess {
         let row: AccessRow = sqlx::query_as(
             "SELECT t.name, t.slug, t.status, NULL::text AS role,
                     coalesce(s.ip_allowlist::text[], '{}') AS ip_allowlist,
-                    s.idle_timeout_minutes
+                    s.idle_timeout_minutes, s.max_session_hours,
+                    coalesce(s.require_2fa, false) AS require_2fa
              FROM tenants t
              LEFT JOIN security_settings s ON s.tenant_id = t.id
              WHERE t.id = $1",

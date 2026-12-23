@@ -35,6 +35,7 @@ pub enum IdPrefix {
     Audit,
     /// Dashboard login session (`Session` is a WhatsApp session).
     LoginSession,
+    Passkey,
 }
 
 impl IdPrefix {
@@ -54,6 +55,7 @@ impl IdPrefix {
         IdPrefix::ApiKey,
         IdPrefix::Audit,
         IdPrefix::LoginSession,
+        IdPrefix::Passkey,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -73,6 +75,7 @@ impl IdPrefix {
             IdPrefix::ApiKey => "key",
             IdPrefix::Audit => "aud",
             IdPrefix::LoginSession => "lgn",
+            IdPrefix::Passkey => "psk",
         }
     }
 

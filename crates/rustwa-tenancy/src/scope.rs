@@ -102,6 +102,8 @@ pub enum PlatformAccess<'a> {
     SessionResolution,
     /// Looking up an account by email during login.
     Login,
+    /// Reading or creating the platform data key that protects a person's own secret.
+    UserSecret,
     /// Creating the first administrator and tenant.
     Setup,
     /// A handler acting for a user whose platform role was confirmed by the database.
@@ -109,6 +111,9 @@ pub enum PlatformAccess<'a> {
     /// An operator command run on the server host, such as audit verify. Never used by HTTP
     /// handlers; a test in `rustwa-api` checks this.
     Maintenance,
+    /// An operator command on the server host that changes an account. Never used by HTTP
+    /// handlers.
+    OperatorCommand,
 }
 
 impl PlatformAccess<'_> {
@@ -116,9 +121,11 @@ impl PlatformAccess<'_> {
         match self {
             PlatformAccess::SessionResolution => "session_resolution",
             PlatformAccess::Login => "login",
+            PlatformAccess::UserSecret => "user_secret",
             PlatformAccess::Setup => "setup",
             PlatformAccess::PlatformRole(_) => "platform_role",
             PlatformAccess::Maintenance => "maintenance",
+            PlatformAccess::OperatorCommand => "operator_command",
         }
     }
 }

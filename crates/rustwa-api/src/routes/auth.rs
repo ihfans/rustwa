@@ -3,8 +3,10 @@
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Response};
 use http::{HeaderMap, Method};
+use rustwa_auth::mfa::RequestChallengeResponse;
 use rustwa_auth::sessions::{AuthSession, SessionRow};
-use rustwa_core::{ErrorCode, IdPrefix, SecretString};
+use rustwa_auth::{LoginOutcome, StepUp};
+use rustwa_core::{Error, ErrorCode, IdPrefix, SecretString};
 use rustwa_tenancy::{Permission, TenantRole, tenants, user_tx};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -14,15 +16,29 @@ use crate::access::{Access, ApiRoutes, CurrentSession, display_id};
 use crate::cookies::{self, SetCookies};
 use crate::error::ErrorEnvelope;
 use crate::extract::{ApiJson, Meta, Paging, paged, parse_id};
+use crate::routes::mfa::{FactorInput, method_names};
 use crate::{ApiError, ApiResponse, AppState};
 
 pub fn routes(state: &AppState) -> ApiRoutes {
     use Access::{Public, RefreshCookie, Session};
     ApiRoutes::new(state.clone())
         .route(Method::POST, "/v1/auth/login", Public, login)
+        .route(
+            Method::POST,
+            "/v1/auth/login/options",
+            Public,
+            login_passkey_options,
+        )
+        .route(Method::POST, "/v1/auth/login/mfa", Public, login_mfa)
         .route(Method::POST, "/v1/auth/refresh", RefreshCookie, refresh)
         .route(Method::POST, "/v1/auth/logout", Session, logout)
         .route(Method::GET, "/v1/auth/me", Session, me)
+        .route(
+            Method::POST,
+            "/v1/auth/step-up/options",
+            Session,
+            step_up_options,
+        )
         .route(Method::POST, "/v1/auth/step-up", Session, step_up)
         .route(Method::POST, "/v1/auth/password", Session, change_password)
         .route(Method::POST, "/v1/auth/tenant", Session, switch_tenant)
@@ -64,6 +80,8 @@ pub struct MeTenant {
     /// `active` | `suspended`
     pub status: String,
     pub role: String,
+    /// The tenant accepts only sessions with a second factor.
+    pub require_2fa: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -81,6 +99,9 @@ pub struct MeSession {
     pub expires_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub step_up_expires_at: Option<OffsetDateTime>,
+    /// `passkey` | `totp` | `recovery_code`, or `null` after a sign-in with the password only.
+    /// Platform administration needs `passkey`.
+    pub mfa_method: Option<String>,
 }
 
 /// The signed-in person, the active tenant, and what they may do.
@@ -123,6 +144,7 @@ pub(crate) async fn me_response(state: &AppState, s: &AuthSession) -> Result<Me,
             slug: t.slug.clone(),
             status: t.status.as_str().to_owned(),
             role: t.role.map_or("", TenantRole::as_str).to_owned(),
+            require_2fa: t.require_2fa,
         }),
         tenants: tenants
             .into_iter()
@@ -144,6 +166,7 @@ pub(crate) async fn me_response(state: &AppState, s: &AuthSession) -> Result<Me,
             id: display_id(IdPrefix::LoginSession, s.id),
             expires_at: s.expires_at,
             step_up_expires_at: s.step_up_expires_at,
+            mfa_method: s.mfa_method.map(|m| m.as_str().to_owned()),
         },
     })
 }
@@ -155,12 +178,33 @@ pub struct LoginRequest {
     pub password: SecretString,
 }
 
-/// Sign in with email and password.
+/// Sign-in that still needs the second factor. No cookies are set yet.
+#[derive(Serialize, ToSchema)]
+pub struct MfaPending {
+    /// Always `true`.
+    pub mfa_required: bool,
+    /// Send this to `/v1/auth/login/mfa`.
+    pub mfa_token: String,
+    /// `passkey` | `totp` | `recovery_code`
+    pub methods: Vec<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: OffsetDateTime,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+pub enum LoginData {
+    SignedIn(Box<Me>),
+    MfaRequired(MfaPending),
+}
+
+/// Sign in with email and password. Accounts with a second factor get `mfa_required` and finish
+/// with `/v1/auth/login/mfa`.
 #[utoipa::path(
     post, path = "/v1/auth/login", tag = "auth",
     request_body = LoginRequest,
     responses(
-        (status = 200, description = "Signed in; session cookies are set", body = ApiResponse<Me>),
+        (status = 200, description = "Signed in and session cookies are set, or `mfa_required`", body = ApiResponse<LoginData>),
         (status = 401, description = "INVALID_CREDENTIALS", body = ErrorEnvelope),
         (status = 403, description = "SETUP_REQUIRED", body = ErrorEnvelope),
         (status = 429, description = "RATE_LIMITED, see Retry-After", body = ErrorEnvelope)
@@ -170,10 +214,92 @@ pub async fn login(
     State(state): State<AppState>,
     Meta(meta): Meta,
     ApiJson(body): ApiJson<LoginRequest>,
-) -> Result<(SetCookies, ApiResponse<Me>), ApiError> {
-    let (tokens, session) = state
+) -> Result<Response, ApiError> {
+    let outcome = state
         .auth()
         .login(&body.email, &body.password, &meta)
+        .await?;
+    Ok(match outcome {
+        LoginOutcome::SignedIn(signed_in) => {
+            let (tokens, session) = *signed_in;
+            let me = me_response(&state, &session).await?;
+            (
+                cookies::issue(&tokens, state.config().public_url_is_https()),
+                ApiResponse::ok(LoginData::SignedIn(Box::new(me))),
+            )
+                .into_response()
+        }
+        LoginOutcome::MfaRequired(challenge) => {
+            ApiResponse::ok(LoginData::MfaRequired(MfaPending {
+                mfa_required: true,
+                mfa_token: challenge.token,
+                methods: method_names(&challenge.methods),
+                expires_at: challenge.expires_at,
+            }))
+            .into_response()
+        }
+    })
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LoginOptionsRequest {
+    #[schema(value_type = String)]
+    pub mfa_token: SecretString,
+}
+
+/// Passkey prompt for a sign-in that waits for the second factor. Pass `publicKey` to
+/// `PublicKeyCredential.parseRequestOptionsFromJSON` and `navigator.credentials.get`.
+#[utoipa::path(
+    post, path = "/v1/auth/login/options", tag = "auth",
+    request_body = LoginOptionsRequest,
+    responses(
+        (status = 200, description = "Options", body = ApiResponse<Object>),
+        (status = 401, description = "MFA_EXPIRED: sign in again", body = ErrorEnvelope),
+        (status = 409, description = "CONFLICT: the account has no passkey", body = ErrorEnvelope)
+    )
+)]
+pub async fn login_passkey_options(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<LoginOptionsRequest>,
+) -> Result<ApiResponse<RequestChallengeResponse>, ApiError> {
+    let options = state
+        .auth()
+        .login_passkey_options(body.mfa_token.expose())
+        .await?;
+    Ok(ApiResponse::ok(options))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LoginMfaRequest {
+    #[schema(value_type = String)]
+    pub mfa_token: SecretString,
+    #[serde(flatten)]
+    pub factor: FactorInput,
+}
+
+/// Finish the sign-in with exactly one second factor.
+#[utoipa::path(
+    post, path = "/v1/auth/login/mfa", tag = "auth",
+    request_body = LoginMfaRequest,
+    responses(
+        (status = 200, description = "Signed in; session cookies are set", body = ApiResponse<Me>),
+        (status = 401, description = "MFA_INVALID, or MFA_EXPIRED: sign in again", body = ErrorEnvelope),
+        (status = 422, description = "VALIDATION_ERROR", body = ErrorEnvelope),
+        (status = 429, description = "RATE_LIMITED, see Retry-After", body = ErrorEnvelope)
+    )
+)]
+pub async fn login_mfa(
+    State(state): State<AppState>,
+    Meta(meta): Meta,
+    ApiJson(body): ApiJson<LoginMfaRequest>,
+) -> Result<(SetCookies, ApiResponse<Me>), ApiError> {
+    let factor = body
+        .factor
+        .factor()?
+        .ok_or_else(|| Error::validation(serde_json::json!({ "code": "required" })))?;
+    let (tokens, session) = state
+        .auth()
+        .login_mfa(body.mfa_token.expose(), &factor, &meta)
         .await?;
     let me = me_response(&state, &session).await?;
     Ok((
@@ -268,10 +394,13 @@ pub async fn me(
     Ok(ApiResponse::ok(me_response(&state, &session).await?))
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Deserialize, ToSchema)]
 pub struct StepUpRequest {
-    #[schema(value_type = String)]
-    pub password: SecretString,
+    /// Not needed with a passkey.
+    #[schema(value_type = Option<String>)]
+    pub password: Option<SecretString>,
+    #[serde(flatten)]
+    pub factor: FactorInput,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -280,13 +409,32 @@ pub struct StepUpData {
     pub step_up_expires_at: OffsetDateTime,
 }
 
-/// Confirm the password to unlock sensitive actions for 10 minutes.
+/// Passkey prompt for `/v1/auth/step-up`.
+#[utoipa::path(
+    post, path = "/v1/auth/step-up/options", tag = "auth", security(("session" = [])),
+    responses(
+        (status = 200, description = "Options", body = ApiResponse<Object>),
+        (status = 409, description = "CONFLICT: the account has no passkey", body = ErrorEnvelope)
+    )
+)]
+pub async fn step_up_options(
+    State(state): State<AppState>,
+    CurrentSession(session): CurrentSession,
+) -> Result<ApiResponse<RequestChallengeResponse>, ApiError> {
+    Ok(ApiResponse::ok(
+        state.auth().step_up_options(&session).await?,
+    ))
+}
+
+/// Confirm your identity to unlock sensitive actions for 10 minutes: with a passkey alone, or
+/// with the password plus a code when the account has a second factor.
 #[utoipa::path(
     post, path = "/v1/auth/step-up", tag = "auth", security(("session" = [])),
     request_body = StepUpRequest,
     responses(
         (status = 200, description = "Confirmed", body = ApiResponse<StepUpData>),
-        (status = 401, description = "INVALID_CREDENTIALS", body = ErrorEnvelope),
+        (status = 401, description = "INVALID_CREDENTIALS / MFA_INVALID / MFA_EXPIRED", body = ErrorEnvelope),
+        (status = 403, description = "MFA_REQUIRED: `details.methods` lists the accepted factors", body = ErrorEnvelope),
         (status = 429, description = "RATE_LIMITED", body = ErrorEnvelope)
     )
 )]
@@ -296,10 +444,11 @@ pub async fn step_up(
     Meta(meta): Meta,
     ApiJson(body): ApiJson<StepUpRequest>,
 ) -> Result<ApiResponse<StepUpData>, ApiError> {
-    let step_up_expires_at = state
-        .auth()
-        .step_up(&session, &body.password, &meta)
-        .await?;
+    let input = StepUp {
+        password: body.password,
+        factor: body.factor.factor()?,
+    };
+    let step_up_expires_at = state.auth().step_up(&session, &input, &meta).await?;
     Ok(ApiResponse::ok(StepUpData { step_up_expires_at }))
 }
 

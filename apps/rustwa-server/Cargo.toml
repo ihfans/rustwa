@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rustwa-auth.workspace = true
 rustwa-core.workspace = true
 rustwa-config.workspace = true
 rustwa-crypto.workspace = true

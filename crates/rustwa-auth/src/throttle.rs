@@ -76,6 +76,12 @@ const STEP_UP: Rule = Rule {
         reset_secs: 24 * 3600,
     },
 };
+/// Authenticator and recovery codes of one account. Reached only with the right password or from
+/// inside a session.
+const MFA: Rule = Rule {
+    scope: "mfa",
+    ..STEP_UP
+};
 const SETUP_IP: Rule = Rule {
     scope: "setup_ip",
     free: 10,
@@ -137,6 +143,15 @@ impl Subject {
     pub fn step_up(user_id: Uuid) -> Self {
         Self {
             rule: STEP_UP,
+            key_hash: hash_token(&user_id.to_string()),
+            clear_on_success: true,
+        }
+    }
+
+    /// Codes entered as the second factor.
+    pub fn mfa(user_id: Uuid) -> Self {
+        Self {
+            rule: MFA,
             key_hash: hash_token(&user_id.to_string()),
             clear_on_success: true,
         }

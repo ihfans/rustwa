@@ -33,6 +33,11 @@ pub enum ErrorCode {
     SessionExpired,
     CsrfInvalid,
     StepUpRequired,
+    MfaRequired,
+    MfaInvalid,
+    MfaExpired,
+    MfaEnrollmentRequired,
+    PasskeyRequired,
     TenantSuspended,
     WeakPassword,
     QuotaExceeded,
@@ -64,6 +69,11 @@ impl ErrorCode {
         ErrorCode::SessionExpired,
         ErrorCode::CsrfInvalid,
         ErrorCode::StepUpRequired,
+        ErrorCode::MfaRequired,
+        ErrorCode::MfaInvalid,
+        ErrorCode::MfaExpired,
+        ErrorCode::MfaEnrollmentRequired,
+        ErrorCode::PasskeyRequired,
         ErrorCode::TenantSuspended,
         ErrorCode::WeakPassword,
         ErrorCode::QuotaExceeded,
@@ -95,6 +105,11 @@ impl ErrorCode {
             ErrorCode::SessionExpired => "SESSION_EXPIRED",
             ErrorCode::CsrfInvalid => "CSRF_INVALID",
             ErrorCode::StepUpRequired => "STEP_UP_REQUIRED",
+            ErrorCode::MfaRequired => "MFA_REQUIRED",
+            ErrorCode::MfaInvalid => "MFA_INVALID",
+            ErrorCode::MfaExpired => "MFA_EXPIRED",
+            ErrorCode::MfaEnrollmentRequired => "MFA_ENROLLMENT_REQUIRED",
+            ErrorCode::PasskeyRequired => "PASSKEY_REQUIRED",
             ErrorCode::TenantSuspended => "TENANT_SUSPENDED",
             ErrorCode::WeakPassword => "WEAK_PASSWORD",
             ErrorCode::QuotaExceeded => "QUOTA_EXCEEDED",
@@ -112,11 +127,16 @@ impl ErrorCode {
             | ErrorCode::SetupTokenInvalid
             | ErrorCode::SetupTokenExpired
             | ErrorCode::InvalidCredentials
+            | ErrorCode::MfaInvalid
+            | ErrorCode::MfaExpired
             | ErrorCode::SessionExpired => 401,
             ErrorCode::Forbidden
             | ErrorCode::SetupRequired
             | ErrorCode::CsrfInvalid
             | ErrorCode::StepUpRequired
+            | ErrorCode::MfaRequired
+            | ErrorCode::MfaEnrollmentRequired
+            | ErrorCode::PasskeyRequired
             | ErrorCode::TenantSuspended => 403,
             ErrorCode::NotFound => 404,
             ErrorCode::MethodNotAllowed => 405,

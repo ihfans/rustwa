@@ -462,6 +462,20 @@ impl Config {
             .is_some_and(|u| u.starts_with("https://"))
     }
 
+    /// Address of the dashboard as people type it. Without `RUSTWA_PUBLIC_URL` (development only)
+    /// that is this machine.
+    pub fn site_url(&self) -> url::Url {
+        self.public_url
+            .as_deref()
+            .and_then(|u| url::Url::parse(u).ok())
+            .unwrap_or_else(|| {
+                let mut url = url::Url::parse("http://localhost").expect("constant URL is valid");
+                // Fails only for URLs without a host.
+                let _ = url.set_port(Some(self.port));
+                url
+            })
+    }
+
     pub fn cors_origins(&self) -> Vec<String> {
         split_list(&self.cors_allowed_origins)
             .map(|s| s.trim_end_matches('/').to_owned())

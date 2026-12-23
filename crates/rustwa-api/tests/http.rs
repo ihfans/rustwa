@@ -26,6 +26,7 @@ fn state(db: &TestDb, config: Config) -> AppState {
             commit: Some("abc123"),
             build_date: None,
         },
+        None,
     )
 }
 

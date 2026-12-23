@@ -40,6 +40,8 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("POST /v1/api-keys/{id}/rotate", KEYS),
         ("DELETE /v1/api-keys/{id}", KEYS),
         ("GET /v1/audit-logs", USERS),
+        ("GET /v1/security/settings", USERS),
+        ("PATCH /v1/security/settings", USERS),
         ("GET /admin/v1/tenants", READ),
         ("GET /admin/v1/tenants/{id}", READ),
         ("POST /admin/v1/tenants/{id}/suspend", MANAGE),
@@ -56,6 +58,8 @@ const WITHOUT_SESSION: &[&str] = &[
     "POST /v1/setup/verify",
     "POST /v1/setup/admin",
     "POST /v1/auth/login",
+    "POST /v1/auth/login/options",
+    "POST /v1/auth/login/mfa",
     "POST /v1/auth/refresh",
 ];
 
@@ -65,7 +69,9 @@ fn name(d: &RouteDecl) -> String {
 
 /// Path with an ID that exists nowhere.
 fn concrete(d: &RouteDecl) -> String {
-    let prefix = if d.path.contains("/users/") {
+    let prefix = if d.path.contains("/passkeys/") {
+        IdPrefix::Passkey
+    } else if d.path.contains("/users/") {
         IdPrefix::User
     } else if d.path.contains("/api-keys/") {
         IdPrefix::ApiKey
@@ -173,10 +179,18 @@ async fn sensitive_routes_need_step_up() {
         .map(name)
         .collect();
     let expected = [
+        "DELETE /v1/auth/passkeys/{id}",
+        "DELETE /v1/auth/totp",
+        "PATCH /v1/security/settings",
         "POST /admin/v1/tenants/{id}/reactivate",
         "POST /admin/v1/tenants/{id}/suspend",
         "POST /v1/api-keys",
         "POST /v1/api-keys/{id}/rotate",
+        "POST /v1/auth/passkeys",
+        "POST /v1/auth/passkeys/options",
+        "POST /v1/auth/recovery-codes",
+        "POST /v1/auth/totp",
+        "POST /v1/auth/totp/confirm",
     ];
     assert_eq!(steps, expected.map(str::to_owned).into());
     f.cleanup().await;
@@ -265,6 +279,14 @@ fn source_has_no_way_around_the_access_rules() {
                     "{path} uses {bypass}; use ApiRoutes"
                 );
             }
+        }
+    }
+    for (path, text) in &files {
+        for host_only in ["operator_reset_mfa", "PlatformAccess::OperatorCommand"] {
+            assert!(
+                !text.contains(host_only),
+                "{path}: {host_only} is for host commands only"
+            );
         }
     }
     sources(&root.join("../rustwa-auth/src"), &mut files);

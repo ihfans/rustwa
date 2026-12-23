@@ -9,12 +9,14 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
+use base64::Engine as _;
 use http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use rustwa_api::{AppState, BuildInfo};
 use rustwa_auth::PasswordHasher;
 use rustwa_config::Config;
 use rustwa_core::{IdPrefix, PrefixedId, new_uuid};
+use rustwa_crypto::{FileKms, KeyManagementProvider, MasterKey};
 use rustwa_storage::PgPool;
 use rustwa_storage::test_support::TestDb;
 use serde_json::{Value, json};
@@ -23,6 +25,14 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const PASSWORD: &str = "correct horse battery staple";
+
+/// Key encryption with a fixed test key.
+pub fn kms() -> Arc<dyn KeyManagementProvider> {
+    let encoded = base64::engine::general_purpose::STANDARD.encode([7; 32]);
+    Arc::new(FileKms::new(
+        &MasterKey::from_base64(encoded.as_bytes()).unwrap(),
+    ))
+}
 
 pub struct Fixture {
     pub db: TestDb,
@@ -76,6 +86,7 @@ impl Fixture {
             Arc::new(config),
             None,
             BuildInfo::default(),
+            Some(kms()),
         );
         let app = rustwa_api::router(state.clone());
         Self { db, state, app }
@@ -171,7 +182,23 @@ impl Fixture {
         }
     }
 
+    /// Sign in with the password. For platform staff the session is marked as verified by a
+    /// passkey; `mfa.rs` covers the real ceremony.
     pub async fn login(&self, email: &str) -> Client {
+        let c = self.login_password_only(email).await;
+        sqlx::query(
+            "UPDATE user_sessions SET mfa_method = 'passkey'
+             WHERE user_id IN (SELECT m.user_id FROM platform_memberships m
+                               JOIN users u ON u.id = m.user_id WHERE u.email = $1)",
+        )
+        .bind(email)
+        .execute(self.sql())
+        .await
+        .unwrap();
+        c
+    }
+
+    pub async fn login_password_only(&self, email: &str) -> Client {
         let mut c = self.client();
         c.post(
             "/v1/auth/login",

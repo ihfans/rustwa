@@ -111,7 +111,7 @@ impl AuthService {
         )
         .await?;
         members::add(&mut tx, &ctx, user_id, TenantRole::Owner).await?;
-        let tokens = sessions::issue(&mut tx, user_id, Some(ctx.tenant_id()), meta).await?;
+        let tokens = sessions::issue(&mut tx, user_id, Some(ctx.tenant_id()), None, meta).await?;
         let session = sessions::load(&mut tx, tokens.session_id)
             .await?
             .ok_or_else(|| Error::internal("new session is not loadable"))?;

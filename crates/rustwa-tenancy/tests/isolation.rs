@@ -362,6 +362,76 @@ async fn a_user_sees_only_their_own_rows() {
 }
 
 #[tokio::test]
+async fn second_factors_belong_to_one_person() {
+    let w = world().await;
+    let seeds = [
+        (
+            "passkeys",
+            "INSERT INTO passkeys (id, user_id, credential_id, credential, name)
+             VALUES (gen_random_uuid(), $1, sha256($1::text::bytea), '{}', 'key')",
+        ),
+        (
+            "user_totp",
+            "INSERT INTO user_totp (user_id, secret_encrypted) VALUES ($1, 'x')",
+        ),
+        (
+            "user_recovery_codes",
+            "INSERT INTO user_recovery_codes (user_id, code_hash)
+             VALUES ($1, sha256(gen_random_uuid()::text::bytea))",
+        ),
+        (
+            "auth_challenges",
+            "INSERT INTO auth_challenges (id, user_id, purpose, token_hash, expires_at)
+             VALUES (gen_random_uuid(), $1, 'login', sha256(gen_random_uuid()::text::bytea), now())",
+        ),
+    ];
+    for (_, sql) in seeds {
+        for user in [w.user_a, w.user_b] {
+            sqlx::query(sql)
+                .bind(user)
+                .execute(w.db.pool())
+                .await
+                .unwrap();
+        }
+    }
+    let b = w.context(w.user_b, w.b).await;
+    for (table, insert) in seeds {
+        let mut conn = w.app.acquire().await.unwrap();
+        let visible = count(&mut conn, format!("SELECT count(*) FROM {table}")).await;
+        assert_eq!(visible, 0, "{table} without context");
+        drop(conn);
+
+        let mut tx = user_tx(&w.app, w.user_a).await.unwrap();
+        let owners: Vec<Uuid> =
+            sqlx::query_scalar(AssertSqlSafe(format!("SELECT user_id FROM {table}")))
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(owners, [w.user_a], "{table}");
+        let err = sqlx::query(insert)
+            .bind(w.user_b)
+            .execute(&mut *tx)
+            .await
+            .unwrap_err();
+        assert!(is_denied(&err), "{table}: {err}");
+        drop(tx);
+
+        // Working in a tenant never exposes the factors of anyone else.
+        let mut tx = tenant_tx(&w.app, &b).await.unwrap();
+        let others = count(
+            &mut tx,
+            format!(
+                "SELECT count(*) FROM {table} WHERE user_id <> '{}'",
+                w.user_b
+            ),
+        )
+        .await;
+        assert_eq!(others, 0, "{table} in tenant context");
+    }
+    w.cleanup().await;
+}
+
+#[tokio::test]
 async fn an_api_key_hash_reveals_only_that_key() {
     let w = world().await;
     let hash: Vec<u8> = sqlx::query_scalar("SELECT key_hash FROM api_keys WHERE tenant_id = $1")

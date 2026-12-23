@@ -9,19 +9,24 @@
 pub mod api_keys;
 mod device;
 mod login;
+pub mod mfa;
 pub mod password;
 pub mod sessions;
 mod setup;
 pub mod throttle;
 
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use rustwa_core::{Error, IdPrefix, PrefixedId};
+use rustwa_crypto::KeyManagementProvider;
 use rustwa_storage::PgPool;
 use rustwa_storage::audit::{ActorType, NewAuditEntry};
+use url::{Host, Url};
 use uuid::Uuid;
+use webauthn_rs::prelude::{Webauthn, WebauthnBuilder};
 
-pub use login::normalize_email;
+pub use login::{LoginOutcome, MfaChallenge, StepUp, normalize_email};
 pub use password::{PasswordHasher, PasswordPolicyError};
 pub use setup::FirstAdmin;
 
@@ -30,6 +35,8 @@ pub use setup::FirstAdmin;
 pub struct AuthService {
     pool: PgPool,
     hasher: PasswordHasher,
+    webauthn: Option<Arc<Webauthn>>,
+    kms: Option<Arc<dyn KeyManagementProvider>>,
 }
 
 impl AuthService {
@@ -37,12 +44,49 @@ impl AuthService {
         Self {
             pool,
             hasher: PasswordHasher::new(),
+            webauthn: None,
+            kms: None,
         }
+    }
+
+    /// Enable passkeys for the site at `public_url`. They stay unavailable when browsers would
+    /// refuse them there: without HTTPS (except on localhost) or on a bare IP address.
+    /// `any_port` accepts every port of the host, for development servers.
+    #[must_use]
+    pub fn with_passkeys(mut self, public_url: &Url, any_port: bool) -> Self {
+        self.webauthn = passkey_site(public_url, any_port).map(Arc::new);
+        self
+    }
+
+    /// Enable encrypted secrets, which authenticator apps need.
+    #[must_use]
+    pub fn with_kms(mut self, kms: Option<Arc<dyn KeyManagementProvider>>) -> Self {
+        self.kms = kms;
+        self
+    }
+
+    pub fn passkeys_available(&self) -> bool {
+        self.webauthn.is_some()
     }
 
     pub fn pool(&self) -> &PgPool {
         &self.pool
     }
+}
+
+fn passkey_site(public_url: &Url, any_port: bool) -> Option<Webauthn> {
+    let Some(Host::Domain(host)) = public_url.host() else {
+        return None;
+    };
+    let local = host == "localhost" || host.ends_with(".localhost");
+    if public_url.scheme() != "https" && !local {
+        return None;
+    }
+    let origin = Url::parse(&public_url.origin().ascii_serialization()).ok()?;
+    WebauthnBuilder::new(host, &origin)
+        .and_then(|b| b.rp_name("RustWa").allow_any_port(any_port).build())
+        .inspect_err(|e| tracing::error!(error = %e, "passkeys are unavailable"))
+        .ok()
 }
 
 /// Where a request came from, for the audit log and the session list.
@@ -87,4 +131,23 @@ pub(crate) fn user_ref(id: Uuid) -> String {
 
 pub(crate) fn storage_err(e: rustwa_storage::StorageError) -> Error {
     e.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passkeys_need_a_secure_named_host() {
+        for (url, ok) in [
+            ("https://wa.example.com/app", true),
+            ("http://localhost:8080", true),
+            ("http://wa.example.com", false),
+            ("https://192.0.2.1", false),
+            ("http://127.0.0.1:8080", false),
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert_eq!(passkey_site(&url, false).is_some(), ok, "{url}");
+        }
+    }
 }

@@ -165,8 +165,25 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
             "Token keamanan tidak ada atau tidak valid. Muat ulang halaman lalu coba lagi.",
         ),
         "STEP_UP_REQUIRED" => (
-            "Confirm your password to continue.",
-            "Konfirmasi kata sandi Anda untuk melanjutkan.",
+            "Confirm your identity to continue.",
+            "Konfirmasi identitas Anda untuk melanjutkan.",
+        ),
+        "MFA_REQUIRED" => ("A second factor is required.", "Faktor kedua diperlukan."),
+        "MFA_INVALID" => (
+            "The second factor is wrong or was already used.",
+            "Faktor kedua salah atau sudah pernah dipakai.",
+        ),
+        "MFA_EXPIRED" => (
+            "This verification has expired. Start again.",
+            "Verifikasi ini sudah kedaluwarsa. Mulai lagi.",
+        ),
+        "MFA_ENROLLMENT_REQUIRED" => (
+            "This workspace requires a second factor. Set one up in your settings.",
+            "Workspace ini mewajibkan faktor kedua. Aktifkan di pengaturan Anda.",
+        ),
+        "PASSKEY_REQUIRED" => (
+            "Platform administration requires signing in with a passkey.",
+            "Administrasi platform mewajibkan masuk dengan passkey.",
         ),
         "TENANT_SUSPENDED" => (
             "This workspace is suspended. Contact the platform administrator.",

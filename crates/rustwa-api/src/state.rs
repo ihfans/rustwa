@@ -8,6 +8,7 @@ use ipnet::IpNet;
 use metrics_exporter_prometheus::PrometheusHandle;
 use rustwa_auth::AuthService;
 use rustwa_config::Config;
+use rustwa_crypto::KeyManagementProvider;
 use rustwa_storage::PgPool;
 
 /// Informasi build (diisi oleh binary dari env saat kompilasi).
@@ -40,10 +41,14 @@ impl AppState {
         config: Arc<Config>,
         metrics: Option<PrometheusHandle>,
         build: BuildInfo,
+        kms: Option<Arc<dyn KeyManagementProvider>>,
     ) -> Self {
+        let auth = AuthService::new(pool.clone())
+            .with_passkeys(&config.site_url(), !config.is_production())
+            .with_kms(kms);
         Self {
             inner: Arc::new(Inner {
-                auth: AuthService::new(pool.clone()),
+                auth,
                 trusted_proxies: config.trusted_proxies(),
                 pool,
                 config,

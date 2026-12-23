@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use rustwa_api::AppState;
+use rustwa_auth::AuthService;
 use rustwa_config::Config;
+use rustwa_core::ErrorCode;
+use rustwa_crypto::{FileKms, KeyManagementProvider};
 use rustwa_jobs::{HandlerRegistry, JobContext, JobQueue, Worker, WorkerConfig};
 use rustwa_storage::setup::{self, EnsureOutcome};
 use rustwa_storage::{DatabaseRole, PgPool, PoolSettings};
@@ -166,6 +169,19 @@ fn check_database_role(role: &DatabaseRole, production: bool) -> Result<()> {
     Ok(())
 }
 
+/// `rustwa-server user reset-mfa`.
+pub async fn reset_mfa(config: &Config, email: &str) -> Result<()> {
+    let pool = connect(config).await?;
+    match AuthService::new(pool).operator_reset_mfa(email).await {
+        Ok(()) => {
+            println!("second factors removed and all sessions ended; the password is unchanged");
+            Ok(())
+        }
+        Err(e) if e.code() == ErrorCode::NotFound => bail!("no account has this email address"),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// `rustwa-server serve`.
 pub async fn run(config: Config) -> Result<()> {
     let build = build_info();
@@ -217,7 +233,22 @@ pub async fn run(config: Config) -> Result<()> {
     spawn_signal_handler(shutdown.clone());
 
     let config = Arc::new(config);
-    let state = AppState::new(pool.clone(), config.clone(), metrics.clone(), build);
+    let kms: Option<Arc<dyn KeyManagementProvider>> = match &config.master_key_file {
+        Some(path) => Some(Arc::new(FileKms::from_file(path).with_context(|| {
+            format!("cannot use the master key file {}", path.display())
+        })?)),
+        None => {
+            warn!("RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled");
+            None
+        }
+    };
+    let state = AppState::new(pool.clone(), config.clone(), metrics.clone(), build, kms);
+    if config.mode.runs_api() && !state.auth().passkeys_available() {
+        warn!(
+            "passkeys are unavailable at {}; /admin needs one. Set RUSTWA_PUBLIC_URL to an https:// address with a host name",
+            config.site_url()
+        );
+    }
     let mut tasks: JoinSet<Result<&'static str>> = JoinSet::new();
 
     if let Some(handle) = metrics {

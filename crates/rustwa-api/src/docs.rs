@@ -9,7 +9,7 @@ use utoipa_scalar::Scalar;
 use crate::AppState;
 use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
-use crate::routes::{admin, api_keys, audit, auth, setup, system, users};
+use crate::routes::{admin, api_keys, audit, auth, mfa, security, setup, system, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -25,15 +25,29 @@ use crate::routes::{admin, api_keys, audit, auth, setup, system, users};
         setup::verify,
         setup::create_admin,
         auth::login,
+        auth::login_passkey_options,
+        auth::login_mfa,
         auth::refresh,
         auth::logout,
         auth::me,
+        auth::step_up_options,
         auth::step_up,
         auth::change_password,
         auth::switch_tenant,
         auth::list_sessions,
         auth::revoke_session,
         auth::revoke_all_sessions,
+        mfa::status,
+        mfa::list_passkeys,
+        mfa::passkey_options,
+        mfa::add_passkey,
+        mfa::remove_passkey,
+        mfa::start_totp,
+        mfa::confirm_totp,
+        mfa::disable_totp,
+        mfa::recovery_codes,
+        security::get,
+        security::update,
         users::list,
         users::update,
         users::remove,
@@ -53,6 +67,7 @@ use crate::routes::{admin, api_keys, audit, auth, setup, system, users};
         (name = "system", description = "Health, readiness and version"),
         (name = "setup", description = "First-run instance setup"),
         (name = "auth", description = "Dashboard login sessions. Unsafe requests need the `X-CSRF-Token` header"),
+        (name = "security", description = "Security policy of the active tenant"),
         (name = "users", description = "Members of the active tenant"),
         (name = "api-keys", description = "API keys of the active tenant"),
         (name = "audit", description = "Audit log of the active tenant"),

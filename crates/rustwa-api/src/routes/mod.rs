@@ -4,6 +4,8 @@ pub mod admin;
 pub mod api_keys;
 pub mod audit;
 pub mod auth;
+pub mod mfa;
+pub mod security;
 pub mod setup;
 pub mod system;
 pub mod users;
@@ -18,6 +20,8 @@ pub fn all(state: &AppState) -> ApiRoutes {
     system::routes(state)
         .merge(setup::routes(state))
         .merge(auth::routes(state))
+        .merge(mfa::routes(state))
+        .merge(security::routes(state))
         .merge(users::routes(state))
         .merge(api_keys::routes(state))
         .merge(audit::routes(state))

@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, on};
 use http::request::Parts;
 use http::{HeaderValue, Method, header};
+use rustwa_auth::mfa::MfaMethod;
 use rustwa_auth::sessions::AuthSession;
 use rustwa_core::{Error, ErrorCode, IdPrefix, PrefixedId};
 use rustwa_storage::audit::{ActorType, NewAuditEntry};
@@ -42,12 +43,12 @@ pub enum Access {
     SessionTenant(Permission),
     /// Person or API key with this permission in its tenant.
     Tenant(Permission),
-    /// Signed-in person whose platform role grants this permission.
+    /// Signed-in person whose platform role grants this permission, verified by a passkey.
     Platform(Permission),
 }
 
 impl Access {
-    /// Additionally require a recent password confirmation.
+    /// Additionally require a recent confirmation of the person's identity.
     pub const fn with_step_up(self) -> RouteAccess {
         RouteAccess {
             access: self,
@@ -248,6 +249,9 @@ async fn authorize(
             if !tenant.allows_ip(ip) {
                 return Err(forbidden("ip_not_allowed"));
             }
+            if tenant.require_2fa && session.mfa_method.is_none() {
+                return Err(ErrorCode::MfaEnrollmentRequired.into());
+            }
             if !tenant
                 .role
                 .is_some_and(|r| r.permissions().contains(&permission))
@@ -262,6 +266,10 @@ async fn authorize(
                 .is_some_and(|p| p.permissions().contains(&permission))
             {
                 return Err(ErrorCode::Forbidden.into());
+            }
+            // Phishing-resistant sign-in is mandatory for operators of the instance.
+            if session.mfa_method != Some(MfaMethod::Passkey) {
+                return Err(ErrorCode::PasskeyRequired.into());
             }
         }
         // Returned above.

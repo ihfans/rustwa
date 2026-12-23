@@ -92,8 +92,21 @@ pub enum Command {
     /// Verifikasi integritas audit log dan buat checkpoint.
     #[command(subcommand)]
     Audit(AuditCommand),
+    /// Kelola akun dari host server.
+    #[command(subcommand)]
+    User(UserCommand),
     /// Tampilkan versi.
     Version,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum UserCommand {
+    /// Hapus semua faktor kedua sebuah akun dan akhiri semua sesinya. Untuk orang yang kehilangan
+    /// passkey dan kode pemulihannya; pastikan dulu identitasnya.
+    ResetMfa {
+        #[arg(long)]
+        email: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]

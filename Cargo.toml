@@ -81,6 +81,11 @@ hmac = "0.13.0"
 zeroize = "1.9.2"
 argon2 = { version = "0.6.0", features = ["zeroize"] }
 
+# --- second factors ---
+# Ceremony state is serialised into our own database only, never sent to the client.
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["danger-allow-state-serialisation"] }
+totp-rs = { version = "6.0.0", default-features = false, features = ["alloc", "zeroize"] }
+
 # --- dashboard & OpenAPI ---
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 mime_guess = "2.0.5"
@@ -88,6 +93,8 @@ utoipa = { version = "6.0.0", features = ["time", "uuid"] }
 utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 
 # --- testing ---
+# Signs for the software passkey in the tests.
+p256 = { version = "0.14.0", features = ["ecdsa"] }
 tempfile = "3.27.0"
 
 # Argon2 is unusably slow without optimisation, also in local builds and tests.

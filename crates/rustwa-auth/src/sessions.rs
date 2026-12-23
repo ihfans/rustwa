@@ -10,6 +10,7 @@ use rustwa_tenancy::{
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::mfa::MfaMethod;
 use crate::{AuthService, ClientMeta, device, storage_err, with_meta};
 
 pub const ACCESS_TTL: Duration = Duration::minutes(10);
@@ -18,6 +19,8 @@ pub const REFRESH_TTL: Duration = Duration::days(7);
 pub const ABSOLUTE_TTL: Duration = Duration::days(30);
 /// How long the previous refresh token may be retried after a lost response.
 pub const REFRESH_GRACE: Duration = Duration::seconds(10);
+/// Sessions of platform staff end earlier.
+pub const PLATFORM_MAX_AGE: Duration = Duration::hours(8);
 pub const STEP_UP_TTL: Duration = Duration::minutes(10);
 
 /// Raw tokens, handed to the browser once.
@@ -42,6 +45,8 @@ pub struct AuthSession {
     /// Active tenant, `None` when there is none or the membership ended.
     pub tenant: Option<TenantAccess>,
     pub platform: Option<PlatformActor>,
+    /// Second factor proven in this session, `None` = password only.
+    pub mfa_method: Option<MfaMethod>,
     csrf_hash: Vec<u8>,
 }
 
@@ -76,6 +81,7 @@ pub(crate) async fn issue(
     tx: &mut PlatformTx,
     user_id: Uuid,
     tenant_id: Option<Uuid>,
+    mfa_method: Option<MfaMethod>,
     meta: &ClientMeta,
 ) -> Result<IssuedTokens, Error> {
     let tokens = IssuedTokens {
@@ -88,8 +94,8 @@ pub(crate) async fn issue(
     sqlx::query(
         "INSERT INTO user_sessions
             (id, user_id, tenant_id, access_hash, access_expires_at, refresh_hash, csrf_hash,
-             expires_at, absolute_expires_at, device, ip)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::inet)",
+             expires_at, absolute_expires_at, device, ip, mfa_method)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::inet, $12)",
     )
     .bind(tokens.session_id)
     .bind(user_id)
@@ -102,6 +108,7 @@ pub(crate) async fn issue(
     .bind(now + ABSOLUTE_TTL)
     .bind(device::label(meta.user_agent.as_deref()))
     .bind(meta.ip.map(|ip| ip.to_string()))
+    .bind(mfa_method.map(MfaMethod::as_str))
     .execute(&mut **tx)
     .await
     .map_err(db_err)?;
@@ -116,6 +123,8 @@ struct LoadRow {
     expires_at: OffsetDateTime,
     step_up_expires_at: Option<OffsetDateTime>,
     last_seen_at: OffsetDateTime,
+    created_at: OffsetDateTime,
+    mfa_method: Option<String>,
     email: String,
     name: String,
     locale: String,
@@ -126,7 +135,7 @@ struct LoadRow {
 pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSession>, Error> {
     let row: Option<LoadRow> = sqlx::query_as(
         "SELECT s.user_id, s.tenant_id, s.csrf_hash, s.expires_at, s.step_up_expires_at,
-                s.last_seen_at, u.email, u.name, u.locale, u.timezone
+                s.last_seen_at, s.created_at, s.mfa_method, u.email, u.name, u.locale, u.timezone
          FROM user_sessions s JOIN users u ON u.id = s.user_id
          WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
            AND u.status = 'active'",
@@ -146,6 +155,20 @@ pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSes
         return Ok(None);
     }
     let platform = PlatformActor::load(tx, row.user_id).await?;
+    let max_age = [
+        tenant
+            .as_ref()
+            .and_then(|t| t.max_session_hours)
+            .map(|h| Duration::hours(h.into())),
+        platform.as_ref().map(|_| PLATFORM_MAX_AGE),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
+    let expires_at = max_age.map_or(row.expires_at, |m| row.expires_at.min(row.created_at + m));
+    if expires_at <= now {
+        return Ok(None);
+    }
     if now - row.last_seen_at > Duration::minutes(1) {
         sqlx::query("UPDATE user_sessions SET last_seen_at = now() WHERE id = $1")
             .bind(id)
@@ -160,10 +183,11 @@ pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSes
         name: row.name,
         locale: row.locale,
         timezone: row.timezone,
-        expires_at: row.expires_at,
+        expires_at,
         step_up_expires_at: row.step_up_expires_at.filter(|t| *t > now),
         tenant,
         platform,
+        mfa_method: row.mfa_method.as_deref().and_then(MfaMethod::parse),
         csrf_hash: row.csrf_hash,
     }))
 }
@@ -419,6 +443,23 @@ async fn find_retry(
     .fetch_optional(&mut **tx)
     .await
     .map_err(db_err)
+}
+
+/// Lock a session of the user until the transaction ends. `SESSION_EXPIRED` unless it is live.
+pub(crate) async fn lock_live(tx: &mut UserTx, id: Uuid) -> Result<(), Error> {
+    let user_id = tx.user_id();
+    let live: Option<i32> = sqlx::query_scalar(
+        "SELECT 1 FROM user_sessions
+         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()
+         FOR UPDATE",
+    )
+    .bind(id)
+    .bind(user_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_err)?;
+    live.map(drop)
+        .ok_or_else(|| ErrorCode::SessionExpired.into())
 }
 
 pub(crate) async fn revoke_others(
