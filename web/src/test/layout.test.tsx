@@ -2,10 +2,11 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderAt } from "./render";
+import { makeMe } from "./session";
 
 describe("dashboard layout", () => {
   it("exposes landmarks and all sidebar menu items", async () => {
-    await renderAt("/");
+    await renderAt("/", { me: makeMe() });
     await screen.findByRole("heading", { name: "Home" });
     expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
@@ -22,6 +23,7 @@ describe("dashboard layout", () => {
       "Webhooks",
       "API Keys",
       "Users",
+      "Audit log",
       "Usage",
       "Settings",
     ]) {
@@ -34,14 +36,14 @@ describe("dashboard layout", () => {
   });
 
   it("shows a coming-soon placeholder for unbuilt modules", async () => {
-    await renderAt("/webhooks");
+    await renderAt("/webhooks", { me: makeMe() });
     expect(await screen.findByRole("heading", { name: "Webhooks" })).toBeInTheDocument();
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
   });
 
   it("toggles dark theme and persists it", async () => {
     const user = userEvent.setup();
-    await renderAt("/");
+    await renderAt("/", { me: makeMe() });
     await user.click(await screen.findByRole("button", { name: "Switch to dark theme" }));
     expect(document.documentElement).toHaveClass("dark");
     expect(window.localStorage.getItem("rustwa.theme")).toBe("dark");
@@ -51,7 +53,7 @@ describe("dashboard layout", () => {
 
   it("switches language to Indonesian and updates <html lang>", async () => {
     const user = userEvent.setup();
-    await renderAt("/");
+    await renderAt("/", { me: makeMe() });
     await user.selectOptions(await screen.findByLabelText("Language"), "id");
     expect(await screen.findByRole("heading", { name: "Beranda" })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("id");
@@ -60,7 +62,7 @@ describe("dashboard layout", () => {
   });
 
   it("admin panel has its own menu", async () => {
-    await renderAt("/admin/audit");
+    await renderAt("/admin/audit", { me: makeMe({ platform_roles: ["platform_owner"] }) });
     const nav = await screen.findByRole("navigation", { name: "Admin navigation" });
     for (const label of [
       "Overview",

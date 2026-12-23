@@ -10,6 +10,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { AccountPanel } from "@/components/layout/account-panel";
 import { AppShell, type NavItem } from "@/components/layout/app-shell";
 
 /**
@@ -32,6 +33,7 @@ export function AdminLayout() {
       title={t("admin.title")}
       navLabel={t("admin.navLabel")}
       items={items}
+      navFooter={<AccountPanel />}
       footerExtra={
         <Link
           to="/"

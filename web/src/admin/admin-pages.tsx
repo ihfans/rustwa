@@ -2,13 +2,11 @@ import { useTranslation } from "react-i18next";
 import { ComingSoon } from "@/components/coming-soon";
 import { SystemStatusPanel } from "@/pages/status";
 
+export { AdminTenantsPage } from "./admin-tenants";
+
 export function AdminOverviewPage() {
   const { t } = useTranslation();
   return <ComingSoon title={t("admin.nav.overview")} />;
-}
-export function AdminTenantsPage() {
-  const { t } = useTranslation();
-  return <ComingSoon title={t("admin.nav.tenants")} />;
 }
 export function AdminSessionsPage() {
   const { t } = useTranslation();

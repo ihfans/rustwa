@@ -25,13 +25,19 @@ export function AppShell({
   title,
   navLabel,
   items,
-  headerExtra,
+  navHeader,
+  navFooter,
+  notice,
   footerExtra,
 }: {
   title: string;
   navLabel: string;
   items: NavItem[];
-  headerExtra?: ReactNode;
+  /** Rendered above and below the menu items, also inside the mobile drawer. */
+  navHeader?: ReactNode;
+  navFooter?: ReactNode;
+  /** Shown above every page, for example when the workspace is suspended. */
+  notice?: ReactNode;
   footerExtra?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -70,7 +76,6 @@ export function AppShell({
         <BrandLogo />
         <span className="truncate text-base font-semibold tracking-tight">{title}</span>
         <div className="ms-auto flex items-center gap-1 sm:gap-2">
-          {headerExtra}
           <LanguageSwitcher />
           <ThemeToggle />
         </div>
@@ -84,6 +89,7 @@ export function AppShell({
             open ? "fixed inset-x-0 bottom-0 top-14 z-20 block overflow-y-auto" : "hidden",
           )}
         >
+          {navHeader ? <div className="border-b p-3">{navHeader}</div> : null}
           <ul className="flex flex-col gap-0.5 p-3">
             {items.map((item) => (
               <li key={String(item.to)}>
@@ -99,9 +105,11 @@ export function AppShell({
               </li>
             ))}
           </ul>
+          {navFooter ? <div className="border-t p-3">{navFooter}</div> : null}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col">
           <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6">
+            {notice}
             <Outlet />
           </main>
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-xs text-muted-foreground sm:px-6">

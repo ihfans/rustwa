@@ -9,10 +9,15 @@
  * localise `error.message`. `error.code` is stable English and is what the UI
  * should branch on.
  *
- * TODO(Fase 2+): replace with a client generated from the OpenAPI spec
+ * Unsafe requests carry the CSRF token. When the access cookie has expired the
+ * client refreshes once (shared by all callers and tabs) and retries once.
+ *
+ * TODO: replace with a client generated from the OpenAPI spec
  * (`openapi-typescript` + `openapi-fetch`) once utoipa output exists.
  */
 import { currentLanguage } from "@/i18n";
+import { csrfToken, dropCsrfToken } from "./cookies";
+import { refreshMarker, refreshOnce } from "./refresh";
 
 export type ApiMeta = Record<string, unknown>;
 
@@ -53,6 +58,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly details: unknown;
   readonly requestId: string | undefined;
+  /** Seconds to wait before retrying, when the server said so. */
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(opts: {
     code: string;
@@ -60,6 +67,7 @@ export class ApiError extends Error {
     status: number;
     details?: unknown;
     requestId?: string | undefined;
+    retryAfterSeconds?: number | undefined;
   }) {
     super(opts.message);
     this.name = "ApiError";
@@ -67,6 +75,7 @@ export class ApiError extends Error {
     this.status = opts.status;
     this.details = opts.details;
     this.requestId = opts.requestId;
+    this.retryAfterSeconds = opts.retryAfterSeconds;
   }
 
   get isNetworkError(): boolean {
@@ -79,6 +88,18 @@ export interface ApiRequestOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** False for endpoints that create a session: a 401 there is an answer, not an expiry. */
+  refreshOnExpiry?: boolean;
+  /** False when the caller handles a missing session itself (route guards). */
+  notifySessionLost?: boolean;
+}
+
+/** Append defined, non-empty query parameters to a path. */
+export function withQuery(path: string, params: Record<string, string | null | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -89,17 +110,28 @@ function isErrorPayload(value: unknown): value is ApiErrorPayload {
   return isRecord(value) && typeof value.code === "string" && typeof value.message === "string";
 }
 
-export async function apiRequest<T>(
+function retryAfter(details: unknown, response: Response): number | undefined {
+  const fromBody = isRecord(details) ? details.retry_after_seconds : undefined;
+  const header = response.headers.get("Retry-After");
+  const seconds = typeof fromBody === "number" ? fromBody : header ? Number(header) : Number.NaN;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined;
+}
+
+/** One HTTP exchange, without session refresh. */
+async function sendRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<ApiResult<T>> {
+  const method = options.method ?? "GET";
+  const csrf = method === "GET" ? null : csrfToken();
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Accept-Language": currentLanguage(),
+    ...(csrf ? { "X-CSRF-Token": csrf } : {}),
     ...options.headers,
   };
   const init: RequestInit = {
-    method: options.method ?? "GET",
+    method,
     headers,
     credentials: "same-origin",
   };
@@ -150,6 +182,7 @@ export async function apiRequest<T>(
         status: response.status,
         details: body.error.details,
         requestId: body.error.request_id,
+        retryAfterSeconds: retryAfter(body.error.details, response),
       });
     }
     throw new ApiError({
@@ -168,4 +201,75 @@ export async function apiRequest<T>(
     message: `HTTP ${response.status}`,
     status: response.status,
   });
+}
+
+type SessionLostListener = () => void;
+const sessionLostListeners = new Set<SessionLostListener>();
+
+/** Called when a request proves the login session is over and cannot be refreshed. */
+export function onSessionLost(listener: SessionLostListener): () => void {
+  sessionLostListeners.add(listener);
+  return () => {
+    sessionLostListeners.delete(listener);
+  };
+}
+
+function isSessionExpired(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.code === "SESSION_EXPIRED") return true;
+  // The browser deletes the access cookie when it expires, so the server may see
+  // no credentials at all. The CSRF cookie tells that apart from "never signed in".
+  return error.code === "UNAUTHORIZED" && csrfToken() !== null;
+}
+
+function isSessionRejected(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.code === "CSRF_INVALID");
+}
+
+/** Send a request; on an expired session refresh once, then retry exactly once. */
+export async function apiRequest<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiResult<T>> {
+  const lost = () => {
+    if (options.notifySessionLost === false) return;
+    for (const listener of sessionLostListeners) listener();
+  };
+  const observed = refreshMarker();
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    if (options.refreshOnExpiry === false) throw error;
+    if (!isSessionExpired(error)) {
+      if (error instanceof ApiError && error.code === "UNAUTHORIZED") lost();
+      throw error;
+    }
+    try {
+      await refreshOnce(observed, async () => {
+        const csrf = csrfToken();
+        try {
+          await sendRequest("/v1/auth/refresh", { method: "POST" });
+        } catch (refreshError) {
+          if (isSessionRejected(refreshError)) dropCsrfToken(csrf);
+          throw refreshError;
+        }
+      });
+    } catch (refreshError) {
+      // An unreachable or overloaded server does not mean the session is gone.
+      if (!isSessionRejected(refreshError)) throw refreshError;
+      lost();
+      throw error;
+    }
+  }
+  try {
+    return await sendRequest<T>(path, options);
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.code === "SESSION_EXPIRED" || error.code === "UNAUTHORIZED")
+    ) {
+      lost();
+    }
+    throw error;
+  }
 }

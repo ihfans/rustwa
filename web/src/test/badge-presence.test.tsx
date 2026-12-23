@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { mockFetch } from "./fetch";
 import { renderAt } from "./render";
+import { makeMe } from "./session";
 
 async function expectBadge() {
   const badge = await screen.findByTestId("powered-by");
@@ -13,19 +14,19 @@ async function expectBadge() {
 
 describe("by:sumberdev badge is rendered on every required surface", () => {
   it("tenant dashboard footer", async () => {
-    await renderAt("/");
+    await renderAt("/", { me: makeMe() });
     await screen.findByRole("heading", { name: "Home" });
     await expectBadge();
   });
 
   it("dashboard placeholder module page", async () => {
-    await renderAt("/contacts");
+    await renderAt("/contacts", { me: makeMe() });
     await screen.findByRole("heading", { name: "Contacts" });
     await expectBadge();
   });
 
   it("admin panel footer (lazy-loaded)", async () => {
-    await renderAt("/admin");
+    await renderAt("/admin", { me: makeMe({ platform_roles: ["platform_owner"] }) });
     await screen.findByRole("navigation", { name: "Admin navigation" });
     await expectBadge();
   });

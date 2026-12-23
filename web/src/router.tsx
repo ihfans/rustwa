@@ -6,25 +6,36 @@ import {
   lazyRouteComponent,
   Outlet,
   type RouterHistory,
+  redirect,
   useMatches,
 } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ComingSoon } from "@/components/coming-soon";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { PublicLayout } from "@/components/layout/public-layout";
+import { RouteError } from "@/components/route-error";
+import { validateLoginSearch } from "@/lib/redirect";
+import { hasActiveSession, requirePlatformRole, requireSession } from "@/lib/session";
+import { ApiKeysPage } from "@/pages/api-keys";
+import { AuditPage } from "@/pages/audit";
 import { HomePage } from "@/pages/home";
 import { LoginPage } from "@/pages/login";
 import { NotFoundPage } from "@/pages/not-found";
+import { SettingsPage } from "@/pages/settings";
 import { SetupPage } from "@/pages/setup";
 import { StatusPage } from "@/pages/status";
+import { UsersPage } from "@/pages/users";
 
 /**
  * Code-based TanStack Router tree (chosen over file-based routing to avoid a
  * codegen step/plugin; revisit if the route count grows large).
  *
- *   /                      tenant dashboard (DashboardLayout)
+ *   /                      tenant dashboard (DashboardLayout), needs a login
  *   /login /setup /status  public pages (PublicLayout)
- *   /admin/*               Super Admin panel - lazy-loaded, separate chunk
+ *   /admin/*               Super Admin panel - lazy-loaded, needs a platform role
+ *
+ * Guards only decide what to show; the server authorizes every request.
  */
 export interface RouterContext {
   queryClient: QueryClient;
@@ -48,6 +59,8 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const dashboardRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "dashboard",
+  beforeLoad: ({ context, location }) =>
+    requireSession(context.queryClient, location.href).then(() => undefined),
   component: DashboardLayout,
 });
 
@@ -65,10 +78,7 @@ type NavKey =
   | "history"
   | "autoReply"
   | "webhooks"
-  | "apiKeys"
-  | "users"
-  | "usage"
-  | "settings";
+  | "usage";
 
 /** Placeholder for modules built in later phases; title comes from route staticData. */
 function ModuleComingSoon() {
@@ -85,6 +95,9 @@ const moduleRoute = <TPath extends string>(path: TPath, navKey: NavKey) =>
     staticData: { navKey },
   });
 
+const page = <TPath extends string>(path: TPath, component: () => ReactNode) =>
+  createRoute({ getParentRoute: () => dashboardRoute, path, component });
+
 const dashboardChildren = [
   homeRoute,
   moduleRoute("sessions", "sessions"),
@@ -94,10 +107,11 @@ const dashboardChildren = [
   moduleRoute("history", "history"),
   moduleRoute("auto-reply", "autoReply"),
   moduleRoute("webhooks", "webhooks"),
-  moduleRoute("api-keys", "apiKeys"),
-  moduleRoute("users", "users"),
   moduleRoute("usage", "usage"),
-  moduleRoute("settings", "settings"),
+  page("api-keys", ApiKeysPage),
+  page("users", UsersPage),
+  page("audit", AuditPage),
+  page("settings", SettingsPage),
 ] as const;
 
 // ---- Public pages -----------------------------------------------------------
@@ -109,6 +123,12 @@ const publicRoute = createRoute({
 const loginRoute = createRoute({
   getParentRoute: () => publicRoute,
   path: "login",
+  validateSearch: validateLoginSearch,
+  beforeLoad: async ({ context, search }) => {
+    if (await hasActiveSession(context.queryClient)) {
+      throw redirect({ href: search.redirect ?? "/" });
+    }
+  },
   component: LoginPage,
 });
 const setupRoute = createRoute({
@@ -128,6 +148,7 @@ const adminPages = () => import("@/admin/admin-pages");
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "admin",
+  beforeLoad: ({ context, location }) => requirePlatformRole(context.queryClient, location.href),
   component: lazyRouteComponent(() => import("@/admin/admin-layout"), "AdminLayout"),
 });
 const adminChild = <TPath extends string>(
@@ -161,6 +182,7 @@ export function createAppRouter(opts: { queryClient: QueryClient; history?: Rout
     routeTree,
     context: { queryClient: opts.queryClient },
     defaultPendingComponent: PendingFallback,
+    defaultErrorComponent: RouteError,
     defaultPreload: "intent",
     scrollRestoration: true,
     ...(opts.history ? { history: opts.history } : {}),

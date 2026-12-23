@@ -1,0 +1,22 @@
+import type { TFunction } from "i18next";
+import { ApiError } from "./api";
+
+/** Translate a server-defined value, falling back to the raw value when unknown. */
+function known(t: TFunction, group: string, value: string): string {
+  return t(`${group}.${value}` as never, { defaultValue: value }) as string;
+}
+
+export const roleLabel = (t: TFunction, role: string) => known(t, "roles", role);
+export const statusLabel = (t: TFunction, status: string) => known(t, "statuses", status);
+export const permissionLabel = (t: TFunction, permission: string) =>
+  known(t, "permissions", permission);
+
+/** Explanation for a WEAK_PASSWORD error; null for every other error. */
+export function weakPasswordMessage(t: TFunction, error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.code !== "WEAK_PASSWORD") return null;
+  const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+  if (reason === "too_short") return t("password.tooShort");
+  if (reason === "too_long") return t("password.tooLong");
+  if (reason === "common") return t("password.common");
+  return error.message;
+}

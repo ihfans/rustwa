@@ -16,10 +16,17 @@ export interface VersionInfo {
 }
 
 export interface SetupVerifyResult {
-  [key: string]: unknown;
+  setup_session_token: string;
+  setup_session_expires_at?: string;
+}
+
+export interface SetupStatusInfo {
+  status: string;
+  setup_required: boolean;
 }
 
 export const systemKeys = {
+  setup: ["system", "setup"] as const,
   health: ["system", "health"] as const,
   version: ["system", "version"] as const,
 };
@@ -34,10 +41,16 @@ export async function fetchVersion(signal?: AbortSignal): Promise<VersionInfo> {
   return res.data ?? {};
 }
 
+export async function fetchSetupStatus(signal?: AbortSignal): Promise<SetupStatusInfo> {
+  const res = await apiRequest<SetupStatusInfo>("/v1/setup/status", signal ? { signal } : {});
+  return res.data;
+}
+
 export async function verifySetupToken(token: string): Promise<SetupVerifyResult> {
   const res = await apiRequest<SetupVerifyResult>("/v1/setup/verify", {
     method: "POST",
     body: { token },
+    refreshOnExpiry: false,
   });
-  return res.data ?? {};
+  return res.data;
 }

@@ -7,7 +7,16 @@
     "loading": "Loading…",
     "retry": "Try again",
     "opensInNewTab": "(opens in a new tab)",
-    "poweredByLabel": "Built by SumberDev"
+    "poweredByLabel": "Built by SumberDev",
+    "cancel": "Cancel",
+    "save": "Save",
+    "working": "Working…",
+    "loadMore": "Load more",
+    "status": "Status",
+    "actions": "Actions",
+    "never": "Never",
+    "created": "Created",
+    "ip": "IP address"
   },
   "theme": {
     "toggle": "Toggle theme",
@@ -37,7 +46,8 @@
     "users": "Users",
     "usage": "Usage",
     "settings": "Settings",
-    "status": "System status"
+    "status": "System status",
+    "audit": "Audit log"
   },
   "admin": {
     "title": "Super Admin Panel",
@@ -77,14 +87,21 @@
     "email": "Email",
     "password": "Password",
     "submit": "Sign in",
-    "notAvailable": "Sign-in is not available yet. It will be enabled in the identity phase (Phase 2).",
     "needSetup": "Setting up a new instance?",
     "setupLink": "Open initial setup",
     "errors": {
       "emailRequired": "Email is required.",
       "emailInvalid": "Enter a valid email address.",
       "passwordRequired": "Password is required."
-    }
+    },
+    "submitting": "Signing in…",
+    "failed": "Sign-in failed",
+    "invalidCredentials": "Email or password is incorrect.",
+    "rateLimited": "Too many attempts. Wait a moment before you try again.",
+    "waitSeconds_one": "Try again in {{count}} second.",
+    "waitSeconds_other": "Try again in {{count}} seconds.",
+    "sessionExpired": "Your session has ended. Sign in again to continue.",
+    "methodsNotAvailable": "Password reset by email, passkeys, and single sign-on are not available yet."
   },
   "setup": {
     "title": "Initial setup",
@@ -93,12 +110,25 @@
     "tokenHint": "Find it in the server console output, e.g. with docker logs.",
     "submit": "Verify token",
     "submitting": "Verifying…",
-    "success": "Setup token is valid.",
+    "success": "Setup token accepted. Stay on this page: if you reload it, you need a new token.",
     "failed": "Verification failed",
     "errors": {
       "tokenRequired": "Setup token is required.",
-      "tokenTooLong": "Setup token is too long."
-    }
+      "tokenTooLong": "Setup token is too long.",
+      "nameRequired": "Name is required.",
+      "tenantNameRequired": "Workspace name is required."
+    },
+    "adminDescription": "Create the first administrator and workspace. This account controls the whole instance.",
+    "name": "Your name",
+    "tenantName": "Workspace name",
+    "tenantNameHint": "Usually your company or team.",
+    "create": "Create administrator",
+    "creating": "Creating…",
+    "createFailed": "Setup was not completed",
+    "sessionExpired": "The setup session is no longer valid. Generate a new token on the server with rustwa-server setup-token, then enter it here.",
+    "goToLogin": "Go to sign in",
+    "completedTitle": "Setup is already done",
+    "completedDescription": "This instance has an administrator, so no setup token is needed. Sign in to continue."
   },
   "status": {
     "title": "System status",
@@ -122,11 +152,264 @@
     "invalidResponse": "The server returned an unexpected response.",
     "http": "The server responded with HTTP {{status}}.",
     "code": "Error code",
-    "requestId": "Request ID"
+    "requestId": "Request ID",
+    "actionFailed": "The action did not go through",
+    "loadFailed": "Could not load this list",
+    "noAccess": "Your role does not include access to this page.",
+    "pageFailed": "This page could not be opened",
+    "unexpected": "Something went wrong in the page. Try again.",
+    "retryAfter_one": "Try again in {{count}} second.",
+    "retryAfter_other": "Try again in {{count}} seconds.",
+    "lastOwner": "This is the last owner. Make someone else an owner first."
   },
   "notFound": {
     "title": "Page not found",
     "description": "The page you are looking for does not exist.",
     "backHome": "Back to home"
+  },
+  "tenant": {
+    "label": "Workspace",
+    "none": "No workspace",
+    "choose": "Choose a workspace",
+    "option": "{{name}} ({{role}})",
+    "switchFailed": "Could not switch workspace",
+    "noneDescription": "Your account has no active workspace, so there is nothing to show here. Choose a workspace, or ask an owner for access.",
+    "suspendedNotice": "This workspace is suspended. Some actions will be refused until the platform operator reactivates it."
+  },
+  "account": {
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "signOutFailed": "You are still signed in"
+  },
+  "stepUp": {
+    "title": "Confirm your password",
+    "description": "This action needs a recent password check. It continues as soon as you confirm.",
+    "password": "Your password",
+    "confirm": "Confirm",
+    "wrongPassword": "That password is not correct."
+  },
+  "password": {
+    "title": "Password",
+    "description": "Changing your password signs you out on every other device.",
+    "current": "Current password",
+    "new": "New password",
+    "confirm": "Repeat password",
+    "hint": "Use at least 12 characters. A long phrase works well.",
+    "submit": "Change password",
+    "saved": "Password changed. Other devices were signed out.",
+    "failed": "Password was not changed",
+    "newRequired": "New password is required.",
+    "mismatch": "The passwords do not match.",
+    "currentWrong": "Your current password is not correct.",
+    "tooShort": "This password is too short.",
+    "tooLong": "This password is too long.",
+    "common": "This password is too common. Choose one that is harder to guess."
+  },
+  "settings": {
+    "description": "Your sign-in details and active devices.",
+    "moreSignIn": "Other sign-in methods",
+    "moreSignInNotAvailable": "Passkeys, authenticator app codes, and single sign-on are not available yet."
+  },
+  "sessions": {
+    "title": "Active devices",
+    "description": "Places where your account is signed in.",
+    "empty": "No active devices.",
+    "device": "Device",
+    "unknownDevice": "Unknown device",
+    "lastSeen": "Last active",
+    "signedIn": "Signed in",
+    "current": "This device",
+    "revoke": "Sign out",
+    "revokeNamed": "Sign out {{device}}",
+    "revokeDescription": "That device will need to sign in again.",
+    "revokeOthers": "Sign out all other devices",
+    "revokeOthersDescription": "Every device except this one will need to sign in again.",
+    "revokedCount_one": "Signed out {{count}} other device.",
+    "revokedCount_other": "Signed out {{count}} other devices."
+  },
+  "users": {
+    "description": "People who can access this workspace.",
+    "invitesNotAvailable": "Inviting people by email is not available yet.",
+    "empty": "No users in this workspace.",
+    "name": "Name",
+    "role": "Role",
+    "lastLogin": "Last sign-in",
+    "you": "(you)",
+    "ownerOnly": "Only an owner can change this user",
+    "changeRole": "Change role",
+    "changeRoleOf": "Change role of {{name}}",
+    "changeOwnRoleWarning": "This is your own account. You may lose access to some pages right away.",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "removeTitle": "Remove {{name}}?",
+    "removeDescription": "{{email}} will lose access to {{tenant}}.",
+    "removeSelfDescription": "This is your own account. You will lose access to {{tenant}}.",
+    "removeKeysNote": "API keys this person created keep working until someone revokes them.",
+    "keysStillActive_one": "{{name}} was removed, but {{count}} API key they created still works.",
+    "keysStillActive_other": "{{name}} was removed, but {{count}} API keys they created still work.",
+    "reviewKeys": "Review API keys"
+  },
+  "apiKeys": {
+    "description": "Keys that let your applications call the RustWa API.",
+    "empty": "No API keys yet.",
+    "create": "Create API key",
+    "createSubmit": "Create key",
+    "createFailed": "The key was not created",
+    "name": "Name",
+    "nameHint": "Say where the key is used, for example \"Order service\".",
+    "permissions": "Permissions",
+    "permissionsHint": "Choose only what the application needs.",
+    "noPermissions": "You have no permissions that can be given to a key.",
+    "allowedIps": "Allowed IPs",
+    "allowedIpsOptional": "Allowed IPs (optional)",
+    "allowedIpsHint": "Separate addresses with spaces or commas. Leave empty to allow any address.",
+    "anyIp": "Any",
+    "expires": "Expires",
+    "lastUsed": "Last used",
+    "neverExpiresHint": "A key without an expiry stays valid until someone revokes it.",
+    "expiryDays_one": "In {{count}} day",
+    "expiryDays_other": "In {{count}} days",
+    "expiryCustom": "On a date",
+    "expiryNever": "Never",
+    "expiryDate": "Expiry date",
+    "rotate": "Rotate",
+    "rotateNamed": "Rotate {{name}}",
+    "rotateDescription": "You get a new secret. Applications that use the current one must be updated.",
+    "revoke": "Revoke",
+    "revokeNamed": "Revoke {{name}}",
+    "revokeDescription": "Applications that use this key stop working. This cannot be undone.",
+    "secretTitle": "Copy the key for {{name}}",
+    "secretDescription": "This is the only time the full key is shown. Store it somewhere safe before you close this window.",
+    "secret": "API key",
+    "copy": "Copy",
+    "copied": "Copied to the clipboard.",
+    "copyManual": "Automatic copy is not available here. The key is selected, so copy it with your keyboard.",
+    "secretSaved": "I have saved the key",
+    "state": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "errors": {
+      "nameRequired": "Name is required.",
+      "permissionRequired": "Choose at least one permission.",
+      "dateInvalid": "Choose a date from today onward."
+    },
+    "createdBy": "Created by",
+    "creatorDeleted": "Deleted account"
+  },
+  "audit": {
+    "description": "Security-relevant actions in this workspace, newest first.",
+    "empty": "No audit entries yet.",
+    "time": "Time",
+    "action": "Action",
+    "actor": "Actor",
+    "resource": "Resource",
+    "details": "Details",
+    "show": "Show"
+  },
+  "adminTenants": {
+    "description": "Every workspace on this instance.",
+    "notAvailable": "Signing in as a tenant and managing resellers are not available yet.",
+    "allStatuses": "All",
+    "empty": "No tenants match this filter.",
+    "name": "Tenant",
+    "members": "Members",
+    "region": "Region",
+    "suspend": "Suspend",
+    "suspendNamed": "Suspend {{name}}",
+    "suspendDescription": "The tenant keeps its data but cannot use the service until it is reactivated.",
+    "reason": "Reason",
+    "reasonHint": "Recorded in the audit log.",
+    "reasonRequired": "Reason is required.",
+    "reactivate": "Reactivate",
+    "reactivateNamed": "Reactivate {{name}}",
+    "reactivateDescription": "The tenant can use the service again right away."
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "developer": "Developer",
+    "marketer": "Marketer",
+    "agent": "Agent",
+    "approver": "Approver",
+    "viewer": "Viewer"
+  },
+  "statuses": {
+    "active": "Active",
+    "suspended": "Suspended",
+    "disabled": "Disabled",
+    "invited": "Invited"
+  },
+  "permissions": {
+    "session": {
+      "read": "View sessions",
+      "create": "Create sessions",
+      "delete": "Delete sessions",
+      "connect": "Connect sessions"
+    },
+    "message": {
+      "send": "Send messages",
+      "read": "Read messages"
+    },
+    "contact": {
+      "read": "View contacts",
+      "write": "Edit contacts",
+      "import": "Import contacts",
+      "export": "Export contacts",
+      "delete": "Delete contacts"
+    },
+    "segment": {
+      "manage": "Manage segments"
+    },
+    "tag": {
+      "manage": "Manage tags"
+    },
+    "campaign": {
+      "read": "View campaigns",
+      "create": "Create campaigns",
+      "approve": "Approve campaigns",
+      "send": "Send campaigns",
+      "cancel": "Cancel campaigns"
+    },
+    "template": {
+      "manage": "Manage templates"
+    },
+    "schedule": {
+      "manage": "Manage schedules"
+    },
+    "automation": {
+      "manage": "Manage automation"
+    },
+    "inbox": {
+      "read": "Read the inbox",
+      "reply": "Reply in the inbox"
+    },
+    "webhook": {
+      "manage": "Manage webhooks"
+    },
+    "api_key": {
+      "manage": "Manage API keys"
+    },
+    "usage": {
+      "read": "View usage"
+    },
+    "billing": {
+      "manage": "Manage billing"
+    },
+    "audit": {
+      "read": "View the audit log",
+      "stream": "Stream the audit log"
+    },
+    "security": {
+      "manage": "Manage security settings"
+    },
+    "approval": {
+      "decide": "Decide on approvals"
+    }
+  },
+  "forbidden": {
+    "title": "No access",
+    "adminDescription": "The admin panel is only for platform staff. Your account has no platform role."
   }
 }

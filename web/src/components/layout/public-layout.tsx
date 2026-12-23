@@ -1,12 +1,13 @@
 import { Link, Outlet } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrandLogo } from "@/components/brand-logo";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { PoweredBy } from "@/components/powered-by";
 import { ThemeToggle } from "@/components/theme-toggle";
 
-/** Layout for unauthenticated pages: login, setup, system status. */
-export function PublicLayout() {
+/** Header, centred main area and footer with the badge, without navigation. */
+export function PublicFrame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="flex min-h-dvh flex-col">
@@ -29,7 +30,7 @@ export function PublicLayout() {
         tabIndex={-1}
         className="flex flex-1 items-start justify-center px-4 py-8 focus:outline-none sm:items-center"
       >
-        <Outlet />
+        {children}
       </main>
       <footer className="flex flex-wrap items-center justify-center gap-4 px-4 py-4 text-xs text-muted-foreground">
         <Link
@@ -41,5 +42,14 @@ export function PublicLayout() {
         <PoweredBy />
       </footer>
     </div>
+  );
+}
+
+/** Layout for unauthenticated pages: login, setup, system status. */
+export function PublicLayout() {
+  return (
+    <PublicFrame>
+      <Outlet />
+    </PublicFrame>
   );
 }

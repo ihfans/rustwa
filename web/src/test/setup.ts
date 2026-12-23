@@ -12,3 +12,23 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
 });
+
+// jsdom does not implement modal dialogs; cover the parts the app relies on.
+HTMLDialogElement.prototype.showModal = function showModal() {
+  if (this.open) throw new DOMException("already open", "InvalidStateError");
+  this.open = true;
+  this.querySelector<HTMLElement>("button, input, select, a[href]")?.focus();
+};
+HTMLDialogElement.prototype.close = function close() {
+  if (!this.open) return;
+  this.open = false;
+  queueMicrotask(() => this.dispatchEvent(new Event("close")));
+};
+
+afterEach(() => {
+  for (const cookie of document.cookie.split(";")) {
+    const name = cookie.split("=")[0]?.trim();
+    // biome-ignore lint/suspicious/noDocumentCookie: jsdom has no Cookie Store API
+    if (name) document.cookie = `${name}=; Max-Age=0; Path=/`;
+  }
+});

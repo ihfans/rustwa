@@ -7,7 +7,16 @@
     "loading": "Memuat…",
     "retry": "Coba lagi",
     "opensInNewTab": "(membuka tab baru)",
-    "poweredByLabel": "Dibuat oleh SumberDev"
+    "poweredByLabel": "Dibuat oleh SumberDev",
+    "cancel": "Batal",
+    "save": "Simpan",
+    "working": "Memproses…",
+    "loadMore": "Muat lebih banyak",
+    "status": "Status",
+    "actions": "Aksi",
+    "never": "Tidak pernah",
+    "created": "Dibuat",
+    "ip": "Alamat IP"
   },
   "theme": {
     "toggle": "Ganti tema",
@@ -37,7 +46,8 @@
     "users": "Pengguna",
     "usage": "Pemakaian",
     "settings": "Pengaturan",
-    "status": "Status sistem"
+    "status": "Status sistem",
+    "audit": "Log audit"
   },
   "admin": {
     "title": "Panel Super Admin",
@@ -77,14 +87,21 @@
     "email": "Email",
     "password": "Kata sandi",
     "submit": "Masuk",
-    "notAvailable": "Fitur masuk belum tersedia. Akan diaktifkan pada fase identitas (Fase 2).",
     "needSetup": "Menyiapkan instance baru?",
     "setupLink": "Buka setup awal",
     "errors": {
       "emailRequired": "Email wajib diisi.",
       "emailInvalid": "Masukkan alamat email yang valid.",
       "passwordRequired": "Kata sandi wajib diisi."
-    }
+    },
+    "submitting": "Sedang masuk…",
+    "failed": "Gagal masuk",
+    "invalidCredentials": "Email atau kata sandi salah.",
+    "rateLimited": "Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.",
+    "waitSeconds_one": "Coba lagi dalam {{count}} detik.",
+    "waitSeconds_other": "Coba lagi dalam {{count}} detik.",
+    "sessionExpired": "Sesi Anda telah berakhir. Masuk kembali untuk melanjutkan.",
+    "methodsNotAvailable": "Reset kata sandi lewat email, passkey, dan single sign-on belum tersedia."
   },
   "setup": {
     "title": "Setup awal",
@@ -93,12 +110,25 @@
     "tokenHint": "Lihat di output console server, mis. dengan docker logs.",
     "submit": "Verifikasi token",
     "submitting": "Memverifikasi…",
-    "success": "Token setup valid.",
+    "success": "Token setup diterima. Tetap di halaman ini: jika dimuat ulang, Anda memerlukan token baru.",
     "failed": "Verifikasi gagal",
     "errors": {
       "tokenRequired": "Token setup wajib diisi.",
-      "tokenTooLong": "Token setup terlalu panjang."
-    }
+      "tokenTooLong": "Token setup terlalu panjang.",
+      "nameRequired": "Nama wajib diisi.",
+      "tenantNameRequired": "Nama ruang kerja wajib diisi."
+    },
+    "adminDescription": "Buat administrator dan ruang kerja pertama. Akun ini mengendalikan seluruh instance.",
+    "name": "Nama Anda",
+    "tenantName": "Nama ruang kerja",
+    "tenantNameHint": "Biasanya nama perusahaan atau tim Anda.",
+    "create": "Buat administrator",
+    "creating": "Membuat…",
+    "createFailed": "Setup belum selesai",
+    "sessionExpired": "Sesi setup tidak berlaku lagi. Buat token baru di server dengan rustwa-server setup-token, lalu masukkan di sini.",
+    "goToLogin": "Ke halaman masuk",
+    "completedTitle": "Setup sudah selesai",
+    "completedDescription": "Instance ini sudah memiliki administrator, jadi token setup tidak diperlukan. Masuk untuk melanjutkan."
   },
   "status": {
     "title": "Status sistem",
@@ -122,11 +152,264 @@
     "invalidResponse": "Server mengembalikan respons yang tidak terduga.",
     "http": "Server merespons dengan HTTP {{status}}.",
     "code": "Kode error",
-    "requestId": "ID permintaan"
+    "requestId": "ID permintaan",
+    "actionFailed": "Aksi tidak berhasil",
+    "loadFailed": "Gagal memuat daftar ini",
+    "noAccess": "Peran Anda tidak mencakup akses ke halaman ini.",
+    "pageFailed": "Halaman ini tidak dapat dibuka",
+    "unexpected": "Terjadi kesalahan pada halaman. Coba lagi.",
+    "retryAfter_one": "Coba lagi dalam {{count}} detik.",
+    "retryAfter_other": "Coba lagi dalam {{count}} detik.",
+    "lastOwner": "Ini pemilik terakhir. Jadikan orang lain sebagai pemilik terlebih dahulu."
   },
   "notFound": {
     "title": "Halaman tidak ditemukan",
     "description": "Halaman yang Anda cari tidak ada.",
     "backHome": "Kembali ke beranda"
+  },
+  "tenant": {
+    "label": "Ruang kerja",
+    "none": "Tidak ada ruang kerja",
+    "choose": "Pilih ruang kerja",
+    "option": "{{name}} ({{role}})",
+    "switchFailed": "Gagal berpindah ruang kerja",
+    "noneDescription": "Akun Anda tidak memiliki ruang kerja aktif, jadi tidak ada yang bisa ditampilkan. Pilih ruang kerja, atau minta akses kepada pemilik.",
+    "suspendedNotice": "Ruang kerja ini ditangguhkan. Sebagian aksi akan ditolak sampai operator platform mengaktifkannya kembali."
+  },
+  "account": {
+    "signOut": "Keluar",
+    "signingOut": "Sedang keluar…",
+    "signOutFailed": "Anda masih dalam keadaan masuk"
+  },
+  "stepUp": {
+    "title": "Konfirmasi kata sandi",
+    "description": "Aksi ini membutuhkan pemeriksaan kata sandi terbaru. Aksi berlanjut begitu Anda mengonfirmasi.",
+    "password": "Kata sandi Anda",
+    "confirm": "Konfirmasi",
+    "wrongPassword": "Kata sandi tersebut salah."
+  },
+  "password": {
+    "title": "Kata sandi",
+    "description": "Mengganti kata sandi akan mengeluarkan Anda dari semua perangkat lain.",
+    "current": "Kata sandi saat ini",
+    "new": "Kata sandi baru",
+    "confirm": "Ulangi kata sandi",
+    "hint": "Gunakan minimal 12 karakter. Frasa panjang adalah pilihan yang baik.",
+    "submit": "Ganti kata sandi",
+    "saved": "Kata sandi diganti. Perangkat lain telah dikeluarkan.",
+    "failed": "Kata sandi tidak diganti",
+    "newRequired": "Kata sandi baru wajib diisi.",
+    "mismatch": "Kata sandi tidak cocok.",
+    "currentWrong": "Kata sandi saat ini salah.",
+    "tooShort": "Kata sandi ini terlalu pendek.",
+    "tooLong": "Kata sandi ini terlalu panjang.",
+    "common": "Kata sandi ini terlalu umum. Pilih yang lebih sulit ditebak."
+  },
+  "settings": {
+    "description": "Detail masuk dan perangkat aktif Anda.",
+    "moreSignIn": "Metode masuk lainnya",
+    "moreSignInNotAvailable": "Passkey, kode aplikasi autentikator, dan single sign-on belum tersedia."
+  },
+  "sessions": {
+    "title": "Perangkat aktif",
+    "description": "Tempat akun Anda sedang masuk.",
+    "empty": "Tidak ada perangkat aktif.",
+    "device": "Perangkat",
+    "unknownDevice": "Perangkat tidak dikenal",
+    "lastSeen": "Terakhir aktif",
+    "signedIn": "Masuk pada",
+    "current": "Perangkat ini",
+    "revoke": "Keluarkan",
+    "revokeNamed": "Keluarkan {{device}}",
+    "revokeDescription": "Perangkat tersebut harus masuk kembali.",
+    "revokeOthers": "Keluarkan semua perangkat lain",
+    "revokeOthersDescription": "Semua perangkat selain ini harus masuk kembali.",
+    "revokedCount_one": "{{count}} perangkat lain dikeluarkan.",
+    "revokedCount_other": "{{count}} perangkat lain dikeluarkan."
+  },
+  "users": {
+    "description": "Orang yang dapat mengakses ruang kerja ini.",
+    "invitesNotAvailable": "Mengundang orang lewat email belum tersedia.",
+    "empty": "Tidak ada pengguna di ruang kerja ini.",
+    "name": "Nama",
+    "role": "Peran",
+    "lastLogin": "Terakhir masuk",
+    "you": "(Anda)",
+    "ownerOnly": "Hanya pemilik yang dapat mengubah pengguna ini",
+    "changeRole": "Ganti peran",
+    "changeRoleOf": "Ganti peran {{name}}",
+    "changeOwnRoleWarning": "Ini akun Anda sendiri. Anda mungkin langsung kehilangan akses ke sebagian halaman.",
+    "remove": "Hapus",
+    "removeNamed": "Hapus {{name}}",
+    "removeTitle": "Hapus {{name}}?",
+    "removeDescription": "{{email}} akan kehilangan akses ke {{tenant}}.",
+    "removeSelfDescription": "Ini akun Anda sendiri. Anda akan kehilangan akses ke {{tenant}}.",
+    "removeKeysNote": "API key yang dibuat orang ini tetap berfungsi sampai dicabut.",
+    "keysStillActive_one": "{{name}} telah dihapus, tetapi {{count}} API key buatannya masih berfungsi.",
+    "keysStillActive_other": "{{name}} telah dihapus, tetapi {{count}} API key buatannya masih berfungsi.",
+    "reviewKeys": "Tinjau API key"
+  },
+  "apiKeys": {
+    "description": "Kunci agar aplikasi Anda dapat memanggil API RustWa.",
+    "empty": "Belum ada API key.",
+    "create": "Buat API key",
+    "createSubmit": "Buat key",
+    "createFailed": "Key tidak dibuat",
+    "name": "Nama",
+    "nameHint": "Tulis di mana key dipakai, misalnya \"Layanan pesanan\".",
+    "permissions": "Izin",
+    "permissionsHint": "Pilih hanya yang dibutuhkan aplikasi.",
+    "noPermissions": "Anda tidak memiliki izin yang dapat diberikan ke key.",
+    "allowedIps": "IP yang diizinkan",
+    "allowedIpsOptional": "IP yang diizinkan (opsional)",
+    "allowedIpsHint": "Pisahkan alamat dengan spasi atau koma. Kosongkan untuk mengizinkan semua alamat.",
+    "anyIp": "Semua",
+    "expires": "Kedaluwarsa",
+    "lastUsed": "Terakhir dipakai",
+    "neverExpiresHint": "Key tanpa kedaluwarsa tetap berlaku sampai dicabut.",
+    "expiryDays_one": "Dalam {{count}} hari",
+    "expiryDays_other": "Dalam {{count}} hari",
+    "expiryCustom": "Pada tanggal tertentu",
+    "expiryNever": "Tidak pernah",
+    "expiryDate": "Tanggal kedaluwarsa",
+    "rotate": "Rotasi",
+    "rotateNamed": "Rotasi {{name}}",
+    "rotateDescription": "Anda mendapat secret baru. Aplikasi yang memakai secret saat ini harus diperbarui.",
+    "revoke": "Cabut",
+    "revokeNamed": "Cabut {{name}}",
+    "revokeDescription": "Aplikasi yang memakai key ini akan berhenti bekerja. Tindakan ini tidak dapat dibatalkan.",
+    "secretTitle": "Salin key untuk {{name}}",
+    "secretDescription": "Key lengkap hanya ditampilkan sekali ini. Simpan di tempat aman sebelum menutup jendela ini.",
+    "secret": "API key",
+    "copy": "Salin",
+    "copied": "Disalin ke papan klip.",
+    "copyManual": "Salin otomatis tidak tersedia di sini. Key sudah dipilih, salin dengan papan ketik.",
+    "secretSaved": "Key sudah saya simpan",
+    "state": {
+      "active": "Aktif",
+      "expired": "Kedaluwarsa",
+      "revoked": "Dicabut"
+    },
+    "errors": {
+      "nameRequired": "Nama wajib diisi.",
+      "permissionRequired": "Pilih minimal satu izin.",
+      "dateInvalid": "Pilih tanggal mulai hari ini."
+    },
+    "createdBy": "Dibuat oleh",
+    "creatorDeleted": "Akun terhapus"
+  },
+  "audit": {
+    "description": "Aksi terkait keamanan di ruang kerja ini, terbaru di atas.",
+    "empty": "Belum ada entri audit.",
+    "time": "Waktu",
+    "action": "Aksi",
+    "actor": "Pelaku",
+    "resource": "Sumber daya",
+    "details": "Detail",
+    "show": "Tampilkan"
+  },
+  "adminTenants": {
+    "description": "Semua ruang kerja di instance ini.",
+    "notAvailable": "Masuk sebagai tenant dan pengelolaan reseller belum tersedia.",
+    "allStatuses": "Semua",
+    "empty": "Tidak ada tenant yang cocok dengan filter ini.",
+    "name": "Tenant",
+    "members": "Anggota",
+    "region": "Wilayah",
+    "suspend": "Tangguhkan",
+    "suspendNamed": "Tangguhkan {{name}}",
+    "suspendDescription": "Data tenant tetap ada, tetapi tenant tidak dapat memakai layanan sampai diaktifkan kembali.",
+    "reason": "Alasan",
+    "reasonHint": "Dicatat di log audit.",
+    "reasonRequired": "Alasan wajib diisi.",
+    "reactivate": "Aktifkan kembali",
+    "reactivateNamed": "Aktifkan kembali {{name}}",
+    "reactivateDescription": "Tenant dapat langsung memakai layanan kembali."
+  },
+  "roles": {
+    "owner": "Pemilik",
+    "admin": "Admin",
+    "developer": "Developer",
+    "marketer": "Pemasar",
+    "agent": "Agen",
+    "approver": "Pemberi persetujuan",
+    "viewer": "Pemantau"
+  },
+  "statuses": {
+    "active": "Aktif",
+    "suspended": "Ditangguhkan",
+    "disabled": "Dinonaktifkan",
+    "invited": "Diundang"
+  },
+  "permissions": {
+    "session": {
+      "read": "Lihat sesi",
+      "create": "Buat sesi",
+      "delete": "Hapus sesi",
+      "connect": "Hubungkan sesi"
+    },
+    "message": {
+      "send": "Kirim pesan",
+      "read": "Baca pesan"
+    },
+    "contact": {
+      "read": "Lihat kontak",
+      "write": "Ubah kontak",
+      "import": "Impor kontak",
+      "export": "Ekspor kontak",
+      "delete": "Hapus kontak"
+    },
+    "segment": {
+      "manage": "Kelola segmen"
+    },
+    "tag": {
+      "manage": "Kelola tag"
+    },
+    "campaign": {
+      "read": "Lihat kampanye",
+      "create": "Buat kampanye",
+      "approve": "Setujui kampanye",
+      "send": "Kirim kampanye",
+      "cancel": "Batalkan kampanye"
+    },
+    "template": {
+      "manage": "Kelola template"
+    },
+    "schedule": {
+      "manage": "Kelola jadwal"
+    },
+    "automation": {
+      "manage": "Kelola otomasi"
+    },
+    "inbox": {
+      "read": "Baca inbox",
+      "reply": "Balas di inbox"
+    },
+    "webhook": {
+      "manage": "Kelola webhook"
+    },
+    "api_key": {
+      "manage": "Kelola API key"
+    },
+    "usage": {
+      "read": "Lihat pemakaian"
+    },
+    "billing": {
+      "manage": "Kelola tagihan"
+    },
+    "audit": {
+      "read": "Lihat log audit",
+      "stream": "Alirkan log audit"
+    },
+    "security": {
+      "manage": "Kelola pengaturan keamanan"
+    },
+    "approval": {
+      "decide": "Putuskan persetujuan"
+    }
+  },
+  "forbidden": {
+    "title": "Tidak ada akses",
+    "adminDescription": "Panel admin hanya untuk staf platform. Akun Anda tidak memiliki peran platform."
   }
 }
