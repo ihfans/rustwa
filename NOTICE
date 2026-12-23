@@ -47,6 +47,11 @@ Components planned or in use (to be completed with exact versions):
   - shadcn/ui (copied component source) ........... MIT
   - i18next, react-i18next ........................ MIT
 
+  Data
+  - SecLists (common password list, stored as truncated hashes) ... MIT
+      Copyright (c) 2018 Daniel Miessler
+      https://github.com/danielmiessler/SecLists
+
   Optional / future (Phase 5, behind a Cargo feature flag)
   - whatsapp-rust (oxidezap/whatsapp-rust) ........ MIT
       Copyright (c) 2025 João Lucas de Oliveira Lopes

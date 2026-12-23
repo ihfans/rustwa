@@ -45,3 +45,4 @@
 | Versi | Tanggal | Perubahan | Penyetuju |
 | --- | --- | --- | --- |
 | 0.1 | 2026-12-22 | Draf awal Fase 0 | - (Security Owner belum ditunjuk) |
+| 0.2 | 2026-12-24 | Envelope encryption, hash chain dan checkpoint audit; ancaman T-CRY-* dan batas crypto-shredding | - (Security Owner belum ditunjuk) |

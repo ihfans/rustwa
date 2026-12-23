@@ -42,8 +42,10 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Core | Embedded web dashboard (shell) with one-time setup token | ✅ |
 | Core | Internationalization: English & Bahasa Indonesia | ✅ |
 | Ops | Docker image, Docker Compose, CI quality & security gates | ✅ |
-| Identity | Accounts, passkeys, API keys, RBAC, tenant isolation with PostgreSQL Row-Level Security, audit log | 🗓 |
-| Security | Envelope encryption for credentials and session keys | 🗓 |
+| Identity | Accounts, sessions, API keys, roles & permissions, tenant isolation with PostgreSQL Row-Level Security | ✅ |
+| Identity | Tamper-evident audit log (`rustwa-server audit verify`) | ✅ |
+| Identity | Passkeys, TOTP, email invitations, password reset | 🗓 |
+| Security | Envelope encryption for credentials and session keys (library ready, not used by a feature yet) | 🚧 |
 | Messaging | Provider abstraction + sandbox provider for testing | 🗓 |
 | Messaging | Send/receive messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
 | Providers | Official WhatsApp Cloud API (Meta WhatsApp Business Platform) | 🗓 |
@@ -112,8 +114,8 @@ RustWa is a **modular monolith**: a Cargo workspace of focused crates compiled i
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Research & architecture (ADRs, threat model, data model) | 🚧 |
-| 1 | Core foundation (server, config, PostgreSQL + migrations, job queue, dashboard shell, i18n, Docker, CI) | ✅ / 🚧 finishing |
-| 2 | Identity & multi-tenancy (auth, passkeys, API keys, RBAC, RLS, audit log, encryption) | 🗓 |
+| 1 | Core foundation (server, config, PostgreSQL + migrations, job queue, dashboard shell, i18n, Docker, CI) | ✅ |
+| 2 | Identity & multi-tenancy (auth, passkeys, API keys, RBAC, RLS, audit log, encryption) | 🚧 |
 | 3 | Provider abstraction + sandbox provider | 🗓 |
 | 4 | Messages, events & webhooks | 🗓 |
 | 5 | Unofficial WhatsApp Web provider (isolated, feature-flagged) | 🗓 |
@@ -168,7 +170,7 @@ Third-party notices: [NOTICE](NOTICE).
 - **Multi-tenant** - satu instalasi untuk banyak klien, data tiap klien terisolasi.
 - **Self-host** - data tetap di server Anda sendiri.
 
-**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) sudah ada; fitur lain masih direncanakan.
+**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, API key, peran, isolasi tenant, dan audit log sudah ada; fitur lain masih direncanakan.
 
 **Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://127.0.0.1:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
 

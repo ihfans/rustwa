@@ -11,7 +11,7 @@ GOAL: Penyerang memakai sesi/nomor WhatsApp tenant
 │   [AND]
 │   ├── 1.1 Mendapat ciphertext [OR]
 │   │   ├── 1.1.1 Dump DB via SQL injection          → sqlx query terparameter, SAST (T-API-*)
-│   │   ├── 1.1.2 Akses langsung PostgreSQL terekspos → Compose tanpa port DB, pg_hba, doctor (ACT1)
+│   │   ├── 1.1.2 Akses langsung PostgreSQL terekspos → Compose tanpa port DB, pg_hba (ACT1)
 │   │   ├── 1.1.3 Backup dicuri                        → enkripsi backup, akun terpisah (T-BK-2)
 │   │   └── 1.1.4 Orang dalam dengan akses DB          → JIT, audit, tanpa akses baca default (ACT5)
 │   └── 1.2 Mendapat KEK/DEK [OR]
@@ -48,9 +48,9 @@ GOAL: Penyerang memegang KEK (membuka semua DEK)
 [OR]
 ├── 1. Self-host: membaca file KEK
 │   [OR]
-│   ├── 1.1 Izin file longgar / file di dalam image   → cek izin saat startup (fail closed), doctor --security
+│   ├── 1.1 Izin file longgar / file di dalam image   → cek izin saat startup (fail closed)
 │   ├── 1.2 Path traversal / LFI di aplikasi          → tidak ada endpoint baca file; path dari config saja
-│   ├── 1.3 KEK ikut di backup bersama DB             → dokumentasi: simpan terpisah; doctor memperingatkan
+│   ├── 1.3 KEK ikut di backup bersama DB             → dokumentasi: simpan terpisah (`docs/security/key-management.md`)
 │   └── 1.4 Akses root ke host                        → hardening VPS, SSH key-only, patch (operator)
 ├── 2. Cloud: menyalahgunakan KMS
 │   [OR]

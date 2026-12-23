@@ -7,12 +7,12 @@
 | ID | Aset | Lokasi | Dampak jika bocor/rusak | Kontrol utama | Prioritas |
 | --- | --- | --- | --- | --- | --- |
 | A1 | **Kunci sesi WhatsApp (unofficial) & token Meta** | `sessions.encrypted_session_reference`, state `Backend` provider web, `provider_accounts.encrypted_credentials`; memori worker pemegang lease | Pengambilalihan nomor WhatsApp pelanggan; spam/penipuan atas nama mereka | Envelope encryption DEK tenant (ADR-0004), tidak bisa diekspor, didekripsi hanya di worker pemegang lease, `zeroize`, RLS | **1** |
-| A2 | **Master key / KEK** | File secret (self-host) / KMS-HSM (Cloud) | Semua kredensial & data terenkripsi bisa dibuka | File `0600` di luar backup DB, KMS dengan IAM ketat, rotasi tahunan, 4-eyes untuk rotasi | **2** |
+| A2 | **Master key / KEK** | File secret (self-host) / KMS-HSM (Cloud) | Semua kredensial & data terenkripsi bisa dibuka | File `0600` di luar backup DB, tidak pernah dipakai langsung (KEK, kunci checkpoint audit, dan kunci backup adalah turunan terpisah), KMS dengan IAM ketat, rotasi tahunan, 4-eyes untuk rotasi. Prosedur: [key-management.md](../key-management.md) | **2** |
 | A3 | **Data kontak & isi pesan** | `contacts`, `contact_identities`, `messages`, `conversations`, `events`, media, file impor/ekspor | Kebocoran data pribadi (UU PDP/GDPR), pemerasan, reputasi | RLS + scoping, enkripsi opsional per tenant, kontrol ekspor (rate limit, 4-eyes > N, watermark), staf tidak bisa baca default | **3** |
 | A4 | Kunci tanda tangan lisensi & rilis | Offline/HSM; cosign keyless (OIDC) | Binary palsu ke semua pelanggan (kompromi rantai pasok); lisensi palsu | Tidak pernah di CI (kunci lisensi), SLSA L3, cosign, kunci cadangan offline | 4 |
 | A5 | Akun peran platform | `platform_memberships`, `passkeys`, `access_grants` | Kontrol penuh atas semua tenant | Passkey wajib, JIT elevation ≤4 jam, panel admin via zero-trust, break-glass + alert, 4-eyes | 5 |
 | A6 | Backup | Object storage immutable di akun terpisah | Pemulihan mustahil saat ransomware; kebocoran massal | Object Lock, kredensial write-only, terenkripsi, verifikasi restore | 6 |
-| A7 | Audit log | `audit_logs`, `audit_checkpoints`, salinan WORM | Jejak penyerang hilang; kepatuhan gagal | Hash chain, role app hanya `INSERT`, checkpoint bertanda tangan, streaming SIEM | 7 |
+| A7 | Audit log | `audit_logs`, `audit_checkpoints`, salinan WORM | Jejak penyerang hilang; kepatuhan gagal | Hash chain per partisi, trigger append-only, RLS, checkpoint HMAC (salinan luar wajib agar pemotongan terdeteksi), streaming SIEM (rencana) | 7 |
 
 ## B. Aset pendukung (sensitif)
 

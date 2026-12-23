@@ -1,6 +1,6 @@
 # Model Data Awal (ERD) - RustWa
 
-> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`.
+> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`, tabel identitas Fase 2 di `20261224000001..6`.
 
 ## Aturan umum (ADR-0003/0004/0006/0007)
 
@@ -19,7 +19,7 @@
 
 | Tabel | Milik tenant | Kolom kunci | Catatan |
 | --- | --- | --- | --- |
-| `jobs` | 🔒\* (nullable) | `queue`, `kind`, `priority` 0-9, `status` (pending/running/succeeded/dead/cancelled), `run_at`, `lease_owner`, `lease_expires_at`, `dedup_key` | Antrian durable (ADR-0002). RLS untuk baris ber-tenant direncanakan Fase 2; worker memakai jalur platform. Payload hanya referensi ID, tanpa secret. |
+| `jobs` | 🔒\* (nullable) | `queue`, `kind`, `priority` 0-9, `status` (pending/running/succeeded/dead/cancelled), `run_at`, `lease_owner`, `lease_expires_at`, `dedup_key` | Antrian durable (ADR-0002). RLS: dengan konteks tenant hanya baris tenant itu yang terlihat; tanpa konteks semua baris terlihat karena worker bersifat lintas tenant. Payload hanya referensi ID, tanpa secret. |
 | `instance_setup` | - (singleton platform) | `status`, `token_hash` #, `token_expires_at`, `setup_session_hash` # | Token setup sekali pakai. |
 | `audit_logs` | 🔒\* (nullable) | `actor_type`, `actor_id`, `action`, `resource_*`, `ip`, `prev_hash`, `entry_hash` | Append-only (trigger + GRANT INSERT). Hash chain diaktifkan Fase 2. |
 
@@ -66,16 +66,19 @@ erDiagram
 
 | Tabel | Milik tenant | Kolom kunci / kolom sensitif | Indeks/constraint utama |
 | --- | --- | --- | --- |
-| `resellers` | - (platform) | `name`, `branding`, `white_label_license_id`, `status` | - |
-| `tenants` | - (akar tenant; RLS: tenant hanya melihat dirinya) | `reseller_id` FK, `slug`, `status`, `plan_id`, `country`, `default_timezone`, `default_locale`, `data_region`, `settings` | unique `slug` |
-| `users` | - (global; akses lewat membership) | `email`, `password_hash` #, `totp_secret_encrypted` 🔐, `sso_subject`, `scim_external_id`, `status` | unique lower(`email`) |
-| `user_sessions` | 🔒\* | `user_id`, `tenant_id`, `device`, `ip`, `asn`, `country`, `expires_at`, `revoked_at` | (`user_id`, `revoked_at`) |
+| `resellers` | - (platform; RLS: hanya jalur platform) | `name`, `status` (branding & lisensi menyusul) | - |
+| `tenants` | - (akar tenant; RLS: tenant dan anggotanya hanya membaca, menulis hanya jalur platform) | `reseller_id` FK, `plan_id` FK, `slug`, `status` (active/suspended), `country`, `default_timezone`, `default_locale`, `quota_overrides` (jsonb, menang atas paket) | unique `slug` |
+| `plans` | - (platform; semua boleh membaca) | `code`, `quotas` (jsonb: nama kuota ke bilangan bulat, kosong/null = tanpa batas), `is_default` | unique `code`; satu paket default |
+| `users` | - (global; RLS: diri sendiri, sesama anggota tenant (baca), tenant yang punya API key buatan orang itu (baca), platform) | `email` (huruf kecil), `password_hash` # (Argon2id), `status`, `locale`, `timezone`, `last_login_at` | unique `email` |
+| `user_sessions` | - (milik user; `tenant_id` = tenant aktif, nullable) | `user_id`, `access_hash` #, `refresh_hash` #, `csrf_hash` #, `step_up_expires_at`, `device`, `ip`, `expires_at`, `absolute_expires_at`, `revoked_at`, `revoked_reason` | (`user_id`, `revoked_at`) |
+| `user_session_rotated_tokens` | - (platform) | `token_hash` #, `session_id`, `successor_hash` #, `rotated_at` | PK `token_hash` - deteksi pemakaian ulang refresh token |
+| `login_throttles` | - (tanpa RLS; hanya hash) | `scope` (`login_client` = akun + jaringan, `login_account`, `login_ip`, `step_up`, `setup_ip`), `key_hash` #, `failures`, `window_started_at`, `locked_until` | PK (`scope`, `key_hash`) |
 | `passkeys` | - (per user) | `credential_id`, `public_key`, `sign_count`, `transports` | unique `credential_id` |
 | `tenant_memberships` | 🔒 | `tenant_id`, `user_id`, `role` | unique (`tenant_id`, `user_id`) |
 | `platform_memberships` | - (platform) | `user_id`, `role` | unique (`user_id`, `role`) |
-| `api_keys` | 🔒 | `key_hash` #, `key_prefix`, `permissions`, `allowed_ips`, `expires_at`, `revoked_at` | unique `key_hash`; (`tenant_id`, `revoked_at`) |
+| `api_keys` | 🔒 | `key_hash` #, `key_prefix`, `permissions`, `allowed_ips`, `created_by` (key milik tenant dan tetap aktif setelah pembuatnya keluar), `expires_at`, `revoked_at` | unique `key_hash`; (`tenant_id`, `revoked_at`); (`tenant_id`, `created_by`) |
 | `encryption_keys` | 🔒\* (scope platform/tenant) | `purpose`, `kms_provider`, `kms_key_ref`, `wrapped_dek` 🔐 (dibungkus KEK), `version`, `algorithm`, `status` | (`tenant_id`, `purpose`, `status`) |
-| `security_settings` | 🔒 (PK = `tenant_id`) | `require_2fa`, `require_sso`, `idle_timeout`, `ip_allowlist`, `export_approval_threshold` | - |
+| `security_settings` | 🔒 (PK = `tenant_id`) | `ip_allowlist`, `idle_timeout_minutes` (2FA/SSO wajib & ambang ekspor menyusul bersama fiturnya) | - |
 | `audit_checkpoints` | - (platform) | `partition`, `last_entry_id`, `chain_hash`, `signature` | - |
 | `approvals` | 🔒\* | `action`, `payload`, `requested_by`, `approved_by`, `status`, `expires_at` | (`tenant_id`, `status`) - 4-eyes |
 | `access_grants` | - (platform) | `user_id`, `role`, `reason`, `granted_by`, `expires_at`, `revoked_at` | JIT & break-glass |

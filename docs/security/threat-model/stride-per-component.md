@@ -75,7 +75,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-AUTH-1 | S | Credential stuffing / brute force | T/T | Rate limit, penguncian bertahap, cek password bocor, bot protection (Cloud), 2FA |
+| T-AUTH-1 | S | Credential stuffing / brute force | T/T | Rate limit, penguncian bertahap per akun + jaringan (IPv6 /64) dan per jaringan, batas 200 percobaan/jam per akun, cek password bocor, bot protection (Cloud), 2FA. Risiko tersisa: penyerang dengan minimal 17 jaringan bisa menghabiskan batas per akun dan menahan login baru sampai jendela 1 jam berakhir; sesi yang sudah masuk tidak terganggu |
 | T-AUTH-2 | S | Phishing akun platform | S/K | Passkey/WebAuthn wajib untuk peran platform |
 | T-AUTH-3 | S | Pencurian/pemakaian ulang refresh token | S/T | Rotasi + reuse detection (cabut keluarga token), cookie httpOnly/Secure |
 | T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (hash), step-up, notifikasi |
@@ -90,7 +90,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | --- | --- | --- | --- | --- |
 | T-TEN-1 | E | Query lupa filter `tenant_id` | S/K | RLS `FORCE` + fail-closed tanpa `app.tenant_id`; test SQL 0 baris; SAST kustom |
 | T-TEN-2 | E | `app.tenant_id` bocor antar request di pool koneksi | S/K | Hanya `SET LOCAL` dalam transaksi; test pool |
-| T-TEN-3 | E | Role aplikasi punya `BYPASSRLS`/owner tabel | R/K | Role terpisah, cek `rustwa doctor --security`, test CI |
+| T-TEN-3 | E | Role aplikasi punya `BYPASSRLS`/owner tabel | R/K | Role terpisah (`rustwa_app`); `serve` menolak start di produksi bila role superuser/`BYPASSRLS` (peringatan di development); `FORCE ROW LEVEL SECURITY` agar owner tabel ikut dibatasi; test CI |
 | T-TEN-4 | I | Reseller membaca isi pesan tenant | S/T | Kebijakan reseller hanya metadata; izin eksplisit tenant |
 | T-TEN-5 | E | Jalur worker/admin lintas tenant disalahgunakan | S/K | Fungsi `SECURITY DEFINER` sempit & diaudit; tidak ada endpoint publik ke jalur ini |
 | T-TEN-6 | E | Custom role memberi permission platform | R/K | Permission platform tidak bisa ditetapkan ke role tenant (validasi server) |
@@ -175,7 +175,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-ADM-1 | S | Akses panel dari internet publik | S/K | `/admin` hanya via zero-trust/IP allowlist; host/port terpisah opsional |
 | T-ADM-2 | E | Penyalahgunaan impersonation | S/T | Terbatas, berbatas waktu, alasan wajib, ditampilkan ke tenant, audit |
 | T-ADM-3 | E | Satu admin melakukan aksi destruktif (kill switch global, hapus tenant, rotasi KEK) | R/K | 4-eyes, JIT ≤4 jam, break-glass + alert |
-| T-ADM-4 | R | Admin menghapus jejak | R/K | Audit tamper-evident, role app hanya `INSERT`, salinan WORM |
+| T-ADM-4 | R | Admin menghapus jejak | R/K | Hash chain per partisi + trigger append-only + `rustwa-server audit verify` (ada); checkpoint HMAC lewat `audit checkpoint` (ada, penjadwalan dan salinan WORM masih tugas operator) |
 | T-ADM-5 | I | XSS tersimpan dari data tenant ke admin (privilege tinggi) | S/K | Escape, CSP ketat, Trusted Types |
 
 ## 12. AI auto-reply & MCP
@@ -204,10 +204,24 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
 | T-BK-1 | T/D | Ransomware menghapus/mengenkripsi backup | S/K | Object Lock immutable, akun terpisah, kredensial write-only dari produksi |
-| T-BK-2 | I | Backup curian dibaca | S/T | Enkripsi backup; data sensitif terenkripsi KEK yang tidak ada di backup |
+| T-BK-2 | I | Backup curian dibaca | S/T | Enkripsi backup; data sensitif terenkripsi DEK yang dibungkus KEK, dan KEK tidak ada di backup. Sisa risiko: pemegang backup **dan** master key bisa membuka DEK, termasuk yang sudah di-shred setelah backup dibuat |
 | T-BK-3 | D | Backup tidak bisa di-restore saat dibutuhkan | S/K | Restore otomatis terverifikasi (Cloud mingguan), latihan ransomware |
 | T-BK-4 | E | Restore ke lingkungan yang masih terkompromi | R/T | Runbook: restore ke lingkungan bersih, rotasi kredensial & KEK |
 | T-BK-5 | T | Perubahan diam-diam konfigurasi backup/retensi | R/T | 4-eyes, alert, audit |
+
+## 15. Kunci enkripsi & integritas audit
+
+Prosedur operasi dan batasnya: [key-management.md](../key-management.md).
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-CRY-1 | T | Ciphertext dipindah ke tenant, tabel, kolom, atau record lain | S/T | AAD mengikat keempatnya plus header; DEK terbungkus diikat ke ID, tenant, kegunaan, dan versinya (ada, teruji) |
+| T-CRY-2 | I | Kunci bocor lewat log atau `Debug` | S/K | Tipe kunci tanpa `Debug` yang membocorkan, `zeroize`, error tanpa material kunci (ada) |
+| T-CRY-3 | I | Data tenant terhapus dipulihkan dari backup/WAL memakai master key | R/T | Shredding di database aktif (ada). Sisa risiko sampai backup kedaluwarsa atau master key lama dihancurkan |
+| T-CRY-4 | D | Master key hilang atau diganti tanpa rewrap | S/K | Sidik jari KEK per DEK memberi error jelas; salinan offline. Perintah rewrap belum ada |
+| T-CRY-5 | T/R | Entri audit diubah, dihapus, ditukar, atau dipotong | S/T | Hash chain + checkpoint HMAC (ada, teruji). Tanpa salinan checkpoint di luar database, penulis DB penuh bisa menulis ulang log |
+| T-CRY-6 | R | Entri audit palsu ditambahkan lewat role aplikasi yang dikuasai | S/S | Diterima untuk saat ini: rantai membuktikan urutan dan keutuhan, bukan kebenaran isi |
+| T-CRY-7 | D | Append audit per partisi berjalan bergantian; banjir login gagal memperlambat aksi platform | S/S | Rate limit login; entri audit ditulis dekat commit agar kunci singkat |
 
 ---
 

@@ -39,15 +39,15 @@ KEK (root)  ── provider KMS: file (self-host, v1) | aws-kms | gcp-kms | vaul
 - **Format ciphertext** (crypto agility): `version || alg_id || key_id || nonce || ciphertext||tag`, atau kolom terpisah `key_id`, `key_version`, `alg`. `key_id` merujuk `encryption_keys.id`.
 - Tabel `encryption_keys`: `scope` (platform/tenant), `tenant_id`, `purpose`, `kms_provider`, `kms_key_ref`, `wrapped_dek`, `version`, `algorithm`, `status` (active/retiring/destroyed).
 - **Rotasi KEK**: unwrap semua DEK dengan KEK lama, rewrap dengan KEK baru (job antrian, tanpa downtime). **Rotasi DEK**: DEK baru `active`, lama `retiring`; data dienkripsi ulang bertahap.
-- **Crypto-shredding**: hapus tenant/right-to-erasure → DEK tenant `destroyed` (wrapped DEK dihapus) → data termasuk di backup tidak terbaca.
+- **Crypto-shredding**: hapus tenant/right-to-erasure → DEK tenant `destroyed` (wrapped DEK dihapus) → data di database aktif tidak terbaca lagi. Salinan DEK terbungkus di backup/WAL lama tetap bisa dibuka dengan master key sampai backup itu kedaluwarsa atau semua salinan master key lama dihancurkan (lihat [`key-management.md`](../security/key-management.md)).
 - Kunci sesi WhatsApp & token Meta **tidak pernah bisa diekspor**; hanya didekripsi di memori worker pemegang lease sesi, dibungkus `secrecy`/`zeroize`.
 - DEK yang sudah di-unwrap boleh di-cache di memori dengan TTL pendek; tidak pernah ditulis ke disk/log.
 - Cloud: KMS/HSM (penyedia belum diputuskan); BYOK/HYOK menambah provider KMS per tenant.
 
 ### Konsekuensi
 
-- **Baik:** dump DB atau backup curian tanpa KEK tidak membuka rahasia; rotasi KEK murah; crypto-shredding memenuhi right to erasure.
-- **Buruk:** kehilangan file KEK = kehilangan semua data terenkripsi → backup KEK terpisah (offline) wajib didokumentasikan di runbook; `rustwa doctor --security` mengecek izin file.
+- **Baik:** dump DB atau backup curian tanpa KEK tidak membuka rahasia; rotasi KEK murah; crypto-shredding mendukung right to erasure, dengan batas retensi backup di atas.
+- **Buruk:** kehilangan file KEK = kehilangan semua data terenkripsi → backup KEK terpisah (offline) wajib didokumentasikan di runbook; server mengecek izin file saat startup.
 - **Buruk:** kolom terenkripsi tidak bisa di-query/di-index langsung (perlu blind index/HMAC bila pencarian dibutuhkan, mis. untuk field kontak terenkripsi).
 - **Perlu dipantau:** performa unwrap saat banyak tenant aktif (cache DEK).
 
