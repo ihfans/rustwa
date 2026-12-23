@@ -39,7 +39,7 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Core | Single binary `rustwa-server` (Axum), `all` / `api` / `worker` modes | ✅ |
 | Core | Health & readiness endpoints | ✅ |
 | Core | Durable job queue on PostgreSQL (`FOR UPDATE SKIP LOCKED`, retry, dead-letter) | ✅ |
-| Core | Embedded web dashboard (shell) with one-time setup token | ✅ |
+| Core | Embedded web dashboard: first-run setup, sign-in, members, API keys, active sessions, audit log | ✅ |
 | Core | Internationalization: English & Bahasa Indonesia | ✅ |
 | Ops | Docker image, Docker Compose, CI quality & security gates | ✅ |
 | Identity | Accounts, sessions, API keys, roles & permissions, tenant isolation with PostgreSQL Row-Level Security | ✅ |
@@ -52,7 +52,8 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Providers | WhatsApp Web multi-device (unofficial, isolated behind a feature flag) | 🗓 |
 | CRM | Contacts, custom fields, tags, segments, import/export, consent & opt-out | 🗓 |
 | Campaigns | Opt-in broadcast campaigns, templates, scheduled & recurring messages, auto-reply | 🗓 |
-| Platform | Super Admin console, abuse monitoring, optional cloud/billing mode | 🗓 |
+| Platform | Super Admin console (tenant list, suspend and reactivate are done; the rest is planned) | 🚧 |
+| Platform | Abuse monitoring, optional cloud/billing mode | 🗓 |
 
 ## Why RustWa
 
