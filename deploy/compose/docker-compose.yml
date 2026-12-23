@@ -126,6 +126,9 @@ services:
     environment:
       <<: *rustwa-env
       RUSTWA_MODE: ${RUSTWA_MODE:-all}
+      # Hanya Caddy yang dipercaya mengirim X-Forwarded-For (IP klien asli untuk rate limit
+      # login dan IP allowlist). Ganti bila memakai reverse proxy lain.
+      RUSTWA_TRUSTED_PROXIES: ${RUSTWA_TRUSTED_PROXIES:-${RUSTWA_CADDY_IP:-172.30.57.10}}
       # rustwa_app tidak punya hak DDL; migrasi dijalankan service rustwa-migrate.
       RUSTWA_AUTO_MIGRATE: "false"
       DATABASE_URL: postgres://rustwa_app@postgres:5432/rustwa?sslmode=disable
@@ -179,7 +182,10 @@ services:
       - caddy-config:/config
     tmpfs:
       - /tmp
-    networks: [edge]
+    networks:
+      edge:
+        # Alamat tetap: harus sama dengan RUSTWA_TRUSTED_PROXIES.
+        ipv4_address: ${RUSTWA_CADDY_IP:-172.30.57.10}
     depends_on:
       rustwa:
         condition: service_healthy
@@ -194,7 +200,12 @@ networks:
   db:
     internal: true
   # Jaringan keluar: rustwa ke provider/webhook, caddy ke rustwa.
-  edge: {}
+  edge:
+    ipam:
+      config:
+        - subnet: ${RUSTWA_EDGE_SUBNET:-172.30.57.0/24}
+          # Alamat dinamis diambil dari paruh atas agar tidak bentrok dengan alamat tetap Caddy.
+          ip_range: ${RUSTWA_EDGE_IP_RANGE:-172.30.57.128/25}
 
 volumes:
   pgdata: {}

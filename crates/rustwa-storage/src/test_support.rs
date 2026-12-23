@@ -15,6 +15,8 @@ use crate::{MIGRATOR, PoolSettings, connect_with, parse_url};
 
 /// Default URL database test.
 pub const DEFAULT_TEST_DATABASE_URL: &str = "postgres://localhost/rustwa_test";
+/// Unprivileged role for tests with row-level security in effect.
+pub const APP_ROLE: &str = "rwtest_app";
 const SCHEMA_PREFIX: &str = "rwtest_";
 
 /// URL database test efektif.
@@ -96,6 +98,54 @@ impl TestDb {
             .options([("search_path", self.schema.as_str())])
     }
 
+    /// Pool that runs as [`APP_ROLE`], a role without superuser rights or `BYPASSRLS` that holds
+    /// the same table rights as `rustwa_app` in production. Use it to test with row-level
+    /// security in effect; the default pool may be a superuser, which bypasses it.
+    pub async fn app_pool(&self) -> PgPool {
+        self.try_app_pool()
+            .await
+            .unwrap_or_else(|e| panic!("cannot prepare the {APP_ROLE} role: {e}"))
+    }
+
+    async fn try_app_pool(&self) -> Result<PgPool, sqlx::Error> {
+        let schema = &self.schema;
+        let mut tx = self.pool.begin().await?;
+        // Roles are cluster-wide: serialize creation between parallel tests.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('rustwa-test-app-role'))")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "DO $$ BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{APP_ROLE}') THEN
+                    CREATE ROLE {APP_ROLE} NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                END IF;
+             END $$;
+             GRANT USAGE ON SCHEMA \"{schema}\" TO {APP_ROLE};
+             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA \"{schema}\" TO {APP_ROLE};
+             REVOKE UPDATE, DELETE ON \"{schema}\".audit_logs, \"{schema}\".audit_checkpoints
+                FROM {APP_ROLE};
+             REVOKE DELETE ON \"{schema}\".audit_chain_heads, \"{schema}\".encryption_keys
+                FROM {APP_ROLE};
+             GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA \"{schema}\" TO {APP_ROLE};"
+        )))
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        sqlx::postgres::PgPoolOptions::new()
+            .max_connections(8)
+            .acquire_timeout(Duration::from_secs(10))
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::query(sqlx::AssertSqlSafe(format!("SET ROLE {APP_ROLE}")))
+                        .execute(conn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .connect_with(self.connect_options())
+            .await
+    }
+
     /// Tutup pool dan hapus schema.
     pub async fn cleanup(self) {
         self.pool.close().await;
@@ -140,4 +190,35 @@ async fn drop_stale_schemas(conn: &mut PgConnection) -> Result<(), sqlx::Error> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Must match sections 6 and 7 of `deploy/postgres/roles.sql`.
+    #[tokio::test]
+    async fn app_role_has_the_production_table_rights() {
+        let db = TestDb::new().await;
+        let pool = db.app_pool().await;
+        for (table, denied) in [
+            ("audit_logs", &["UPDATE", "DELETE", "TRUNCATE"][..]),
+            ("audit_checkpoints", &["UPDATE", "DELETE", "TRUNCATE"]),
+            ("audit_chain_heads", &["DELETE", "TRUNCATE"]),
+            ("encryption_keys", &["DELETE", "TRUNCATE"]),
+            ("users", &["TRUNCATE"]),
+        ] {
+            for right in ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"] {
+                let allowed: bool = sqlx::query_scalar("SELECT has_table_privilege($1, $2)")
+                    .bind(table)
+                    .bind(right)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+                assert_eq!(allowed, !denied.contains(&right), "{right} on {table}");
+            }
+        }
+        pool.close().await;
+        db.cleanup().await;
+    }
 }

@@ -54,10 +54,13 @@ pub fn is_embedded() -> bool {
     Assets::get("index.html").is_some()
 }
 
-/// Fallback router: `/v1/*` → 404 JSON; GET/HEAD lainnya → aset atau `index.html` (SPA).
+/// Fallback router: `/v1/*` dan `/admin/v1/*` → 404 JSON; GET/HEAD lainnya → aset atau `index.html` (SPA).
 pub async fn fallback(req: Request) -> Response {
     let path = req.uri().path();
-    if path == "/v1" || path.starts_with("/v1/") {
+    if ["/v1", "/admin/v1"].iter().any(|api| {
+        path.strip_prefix(api)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }) {
         return ApiError::new(ErrorCode::NotFound).into_response();
     }
     if req.method() != Method::GET && req.method() != Method::HEAD {

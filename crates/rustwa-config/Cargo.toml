@@ -15,6 +15,7 @@ rustwa-core.workspace = true
 rustwa-i18n.workspace = true
 serde.workspace = true
 figment.workspace = true
+ipnet.workspace = true
 url.workspace = true
 thiserror.workspace = true
 base64.workspace = true

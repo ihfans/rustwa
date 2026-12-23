@@ -3,6 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use zeroize::Zeroize;
 
 /// String rahasia (password, URL database berkredensial, token). `Debug`/`Display` selalu
 /// menampilkan `[REDACTED]`. Serialisasi juga menyamarkan nilai agar dump konfigurasi aman.
@@ -21,6 +22,12 @@ impl SecretString {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+}
+
+impl Drop for SecretString {
+    fn drop(&mut self) {
+        self.0.zeroize();
     }
 }
 

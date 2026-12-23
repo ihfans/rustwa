@@ -1,0 +1,298 @@
+//! Every route declares who may call it, and the declaration is what happens.
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::Body;
+use axum::middleware::from_fn_with_state;
+use axum::routing::get;
+use common::Fixture;
+use http::{Method, Request, StatusCode};
+use rustwa_api::access::{Access, RouteDecl, deny_undeclared};
+use rustwa_api::routes;
+use rustwa_core::{IdPrefix, new_uuid};
+use rustwa_tenancy::{PlatformRole, TenantRole};
+use serde_json::json;
+use tower::ServiceExt;
+
+/// Who may use each route that needs a role, written by hand and independent of the code. A new
+/// route must be added here, otherwise the matrix test fails.
+fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
+    const USERS: &[&str] = &["owner", "admin"];
+    const KEYS: &[&str] = &["owner", "admin", "developer"];
+    const READ: &[&str] = &[
+        "platform_owner",
+        "platform_admin",
+        "platform_support",
+        "platform_billing",
+        "platform_viewer",
+    ];
+    const MANAGE: &[&str] = &["platform_owner", "platform_admin"];
+    BTreeMap::from([
+        ("GET /v1/users", USERS),
+        ("PATCH /v1/users/{id}", USERS),
+        ("DELETE /v1/users/{id}", USERS),
+        ("GET /v1/api-keys", KEYS),
+        ("POST /v1/api-keys", KEYS),
+        ("POST /v1/api-keys/{id}/rotate", KEYS),
+        ("DELETE /v1/api-keys/{id}", KEYS),
+        ("GET /v1/audit-logs", USERS),
+        ("GET /admin/v1/tenants", READ),
+        ("GET /admin/v1/tenants/{id}", READ),
+        ("POST /admin/v1/tenants/{id}/suspend", MANAGE),
+        ("POST /admin/v1/tenants/{id}/reactivate", MANAGE),
+    ])
+}
+
+/// Routes that deliberately need no session.
+const WITHOUT_SESSION: &[&str] = &[
+    "GET /v1/health",
+    "GET /v1/ready",
+    "GET /v1/version",
+    "GET /v1/setup/status",
+    "POST /v1/setup/verify",
+    "POST /v1/setup/admin",
+    "POST /v1/auth/login",
+    "POST /v1/auth/refresh",
+];
+
+fn name(d: &RouteDecl) -> String {
+    format!("{} {}", d.method, d.path)
+}
+
+/// Path with an ID that exists nowhere.
+fn concrete(d: &RouteDecl) -> String {
+    let prefix = if d.path.contains("/users/") {
+        IdPrefix::User
+    } else if d.path.contains("/api-keys/") {
+        IdPrefix::ApiKey
+    } else if d.path.contains("/tenants/") {
+        IdPrefix::Tenant
+    } else {
+        IdPrefix::LoginSession
+    };
+    d.path.replace("{id}", &common::ref_id(prefix, new_uuid()))
+}
+
+#[tokio::test]
+async fn role_by_endpoint_matrix() {
+    let f = Fixture::ready().await;
+    let t = f.tenant("alpha").await;
+    let mut clients = Vec::new();
+    for role in TenantRole::ALL {
+        let email = format!("{role}@example.com");
+        f.member(t, &email, role.as_str()).await;
+        clients.push((role.as_str(), f.login_step_up(&email).await));
+    }
+    for role in PlatformRole::ALL {
+        let email = format!("{role}@example.com");
+        let user = f.user(&email).await;
+        f.platform(user, role.as_str()).await;
+        clients.push((role.as_str(), f.login_step_up(&email).await));
+    }
+    // An API key with everything a key can hold.
+    let everything: Vec<&str> = rustwa_tenancy::Permission::ALL
+        .iter()
+        .filter(|p| p.grantable_to_api_key())
+        .map(|p| p.as_str())
+        .collect();
+    let secret = clients[0]
+        .1
+        .post(
+            "/v1/api-keys",
+            json!({"name": "all", "permissions": everything}),
+        )
+        .await
+        .ok()["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let api_key = f.client().bearer(&secret);
+
+    let expected = expected();
+    let mut checked = BTreeSet::new();
+    for d in routes::all(&f.state).declared() {
+        let route = name(d);
+        let uri = concrete(d);
+        // An empty body: allowed callers get past the guard and fail validation instead.
+        let body = (d.method != Method::GET).then(|| json!({}));
+        match d.rule.access {
+            Access::Open | Access::Public | Access::RefreshCookie => {
+                assert!(WITHOUT_SESSION.contains(&route.as_str()), "{route} is open");
+                continue;
+            }
+            _ => {}
+        }
+        f.client()
+            .send(d.method.clone(), &uri, body.clone())
+            .await
+            .err(401, "UNAUTHORIZED");
+        let key_reply = api_key
+            .clone()
+            .send(d.method.clone(), &uri, body.clone())
+            .await;
+        if route == "GET /v1/audit-logs" {
+            key_reply.ok();
+        } else {
+            key_reply.err(403, "FORBIDDEN");
+        }
+        if d.rule.access == Access::Session {
+            continue;
+        }
+        let allowed = expected
+            .get(route.as_str())
+            .unwrap_or_else(|| panic!("add {route} to the expected matrix"));
+        for (role, client) in &mut clients {
+            let reply = client.send(d.method.clone(), &uri, body.clone()).await;
+            let denied = reply.code() == "FORBIDDEN";
+            assert_eq!(
+                denied,
+                !allowed.contains(role),
+                "{role} on {route}: {} {}",
+                reply.status,
+                reply.body
+            );
+            assert!(reply.status.as_u16() < 500 && reply.status.as_u16() != 401);
+        }
+        checked.insert(route);
+    }
+    assert_eq!(checked.len(), expected.len(), "stale rows in the matrix");
+    f.cleanup().await;
+}
+
+#[tokio::test]
+async fn sensitive_routes_need_step_up() {
+    let f = Fixture::ready().await;
+    let steps: BTreeSet<String> = routes::all(&f.state)
+        .declared()
+        .iter()
+        .filter(|d| d.rule.step_up)
+        .map(name)
+        .collect();
+    let expected = [
+        "POST /admin/v1/tenants/{id}/reactivate",
+        "POST /admin/v1/tenants/{id}/suspend",
+        "POST /v1/api-keys",
+        "POST /v1/api-keys/{id}/rotate",
+    ];
+    assert_eq!(steps, expected.map(str::to_owned).into());
+    f.cleanup().await;
+}
+
+/// The registry and the OpenAPI document list exactly the same operations.
+#[tokio::test]
+async fn openapi_matches_the_registry() {
+    let f = Fixture::ready().await;
+    let declared: BTreeSet<String> = routes::all(&f.state).declared().iter().map(name).collect();
+    let spec = serde_json::to_value(rustwa_api::docs::openapi()).unwrap();
+    let mut documented = BTreeSet::new();
+    for (path, item) in spec["paths"].as_object().unwrap() {
+        for method in item.as_object().unwrap().keys() {
+            if ["get", "post", "put", "patch", "delete"].contains(&method.as_str()) {
+                documented.insert(format!("{} {path}", method.to_uppercase()));
+            }
+        }
+    }
+    assert_eq!(declared, documented);
+    f.cleanup().await;
+}
+
+/// A route that bypasses the registry is refused at runtime.
+#[tokio::test]
+async fn undeclared_routes_are_refused() {
+    let registry: Arc<[RouteDecl]> = Arc::new([RouteDecl {
+        method: Method::GET,
+        path: "/declared",
+        rule: Access::Open.into(),
+    }]);
+    let app: Router = Router::new()
+        .route(
+            "/declared",
+            get(|| async { "ok" }).post(|| async { "sneaky" }),
+        )
+        .route("/undeclared", get(|| async { "leak" }))
+        .route_layer(from_fn_with_state(registry, deny_undeclared));
+    let status = async |method: &str, uri: &str| {
+        let req = Request::builder().method(method).uri(uri);
+        let req = req.body(Body::empty()).unwrap();
+        app.clone().oneshot(req).await.unwrap().status()
+    };
+    assert_eq!(status("GET", "/declared").await, StatusCode::OK);
+    assert_eq!(status("HEAD", "/declared").await, StatusCode::OK);
+    assert_eq!(
+        status("POST", "/declared").await,
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+    assert_eq!(
+        status("GET", "/undeclared").await,
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}
+
+fn sources(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            out.push((path.display().to_string(), text));
+        }
+    }
+}
+
+/// Fails for any route added around `ApiRoutes`, and for handlers that use operator access.
+#[test]
+fn source_has_no_way_around_the_access_rules() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    assert!(files.len() > 10);
+    for (path, text) in &files {
+        if !path.ends_with("access.rs") {
+            for bypass in [
+                "axum::routing",
+                "routing::",
+                "Router::new()",
+                ".route_service(",
+                ".nest",
+            ] {
+                assert!(
+                    !text.contains(bypass),
+                    "{path} uses {bypass}; use ApiRoutes"
+                );
+            }
+        }
+    }
+    sources(&root.join("../rustwa-auth/src"), &mut files);
+    for (path, text) in &files {
+        assert!(
+            !text.contains("PlatformAccess::Maintenance"),
+            "{path}: maintenance access is for host commands only"
+        );
+        assert!(
+            !text.contains("app.platform"),
+            "{path}: use rustwa_tenancy::platform_tx"
+        );
+    }
+}
+
+#[test]
+fn openapi_describes_who_created_an_api_key() {
+    let doc = serde_json::to_value(rustwa_api::docs::openapi()).unwrap();
+    let schemas = &doc["components"]["schemas"];
+    let created_by = schemas["ApiKey"]["properties"]["created_by"].to_string();
+    assert!(created_by.contains("null") && created_by.contains("ApiKeyCreator"));
+    let removed = doc["paths"]["/v1/users/{id}"]["delete"]["responses"]["200"].to_string();
+    assert!(
+        removed.contains("active_api_keys") || removed.contains("RemovedMember"),
+        "{removed}"
+    );
+    assert_eq!(
+        schemas["RemovedMember"]["properties"]["active_api_keys"]["type"],
+        "integer"
+    );
+}

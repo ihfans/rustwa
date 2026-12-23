@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use figment::Figment;
 use figment::providers::{Env, Format, Serialized, Toml};
+use ipnet::IpNet;
 use rustwa_core::SecretString;
 use rustwa_i18n::Locale;
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,9 @@ pub struct Config {
 
     /// Origin CORS yang diizinkan, dipisah koma. Kosong = hanya same-origin.
     pub cors_allowed_origins: String,
+    /// Reverse proxies (CIDR or address, comma-separated) whose `X-Forwarded-For` is trusted.
+    /// Empty = the header is always ignored.
+    pub trusted_proxies: String,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
     pub shutdown_grace_secs: u64,
@@ -148,6 +152,7 @@ impl Default for Config {
             default_timezone: "UTC".into(),
             default_country: None,
             cors_allowed_origins: String::new(),
+            trusted_proxies: String::new(),
             request_timeout_secs: 30,
             max_body_bytes: 1024 * 1024,
             shutdown_grace_secs: 30,
@@ -307,6 +312,17 @@ impl Config {
                 )),
             }
         }
+        for entry in split_list(&self.trusted_proxies) {
+            match parse_network(entry) {
+                Some(net) if net.prefix_len() == 0 => problems.push(format!(
+                    "RUSTWA_TRUSTED_PROXIES entry {entry:?} would trust every address"
+                )),
+                Some(_) => {}
+                None => problems.push(format!(
+                    "RUSTWA_TRUSTED_PROXIES entry {entry:?} must be an IP address or CIDR range"
+                )),
+            }
+        }
         if !(1..=3600).contains(&self.request_timeout_secs) {
             problems.push("RUSTWA_REQUEST_TIMEOUT_SECS must be between 1 and 3600".into());
         }
@@ -452,6 +468,13 @@ impl Config {
             .collect()
     }
 
+    /// Networks of trusted reverse proxies.
+    pub fn trusted_proxies(&self) -> Vec<IpNet> {
+        split_list(&self.trusted_proxies)
+            .filter_map(parse_network)
+            .collect()
+    }
+
     pub fn worker_queues(&self) -> Vec<String> {
         split_list(&self.worker_queues).map(str::to_owned).collect()
     }
@@ -517,6 +540,13 @@ fn check_permissions(path: &std::path::Path, name: &str) -> Result<Vec<String>, 
 #[cfg(not(unix))]
 fn check_permissions(_path: &std::path::Path, _name: &str) -> Result<Vec<String>, String> {
     Ok(Vec::new())
+}
+
+/// Parse `10.0.0.0/8` or a single address.
+pub fn parse_network(s: &str) -> Option<IpNet> {
+    s.parse::<IpNet>()
+        .ok()
+        .or_else(|| s.parse::<IpAddr>().ok().map(IpNet::from))
 }
 
 fn split_list(s: &str) -> impl Iterator<Item = &str> {
@@ -785,5 +815,20 @@ mod tests {
         };
         let json = serde_json::to_string(&c).unwrap();
         assert!(!json.contains("topsecret"));
+    }
+
+    #[test]
+    fn trusted_proxies_are_validated() {
+        let config = |list: &str| Config {
+            trusted_proxies: list.into(),
+            ..Config::default()
+        };
+        let ok = config("10.0.0.0/8, 127.0.0.1,::1");
+        ok.validate().unwrap();
+        assert_eq!(ok.trusted_proxies().len(), 3);
+        assert!(config("").trusted_proxies().is_empty());
+        for bad in ["proxy.local", "10.0.0.0/33", "0.0.0.0/0", "::/0"] {
+            assert!(config(bad).validate().is_err(), "{bad}");
+        }
     }
 }

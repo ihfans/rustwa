@@ -1,0 +1,29 @@
+[package]
+name = "rustwa-crypto"
+description = "Envelope encryption and key derivation for RustWa (by:sumberdev)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+chacha20poly1305 = { workspace = true, features = ["zeroize"] }
+hex.workspace = true
+hkdf.workspace = true
+hmac = { workspace = true, features = ["zeroize"] }
+rand.workspace = true
+sha2 = { workspace = true, features = ["zeroize"] }
+thiserror.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

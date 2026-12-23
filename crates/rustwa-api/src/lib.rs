@@ -1,7 +1,9 @@
 //! Lapisan HTTP RustWa: router Axum, middleware, format respons standar, OpenAPI, dashboard
 //! tertanam.
 
+pub mod access;
 pub mod context;
+pub mod cookies;
 pub mod dashboard;
 pub mod docs;
 pub mod error;
@@ -16,7 +18,6 @@ use std::net::SocketAddr;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
-use axum::routing::get;
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 
@@ -24,38 +25,26 @@ pub use error::ApiError;
 pub use response::ApiResponse;
 pub use state::{AppState, BuildInfo};
 
-/// Router lengkap (mode `api`/`all`): API `/v1`, OpenAPI `/docs`, `/metrics`, dashboard.
+/// Router lengkap (mode `api`/`all`): API `/v1` dan `/admin/v1`, OpenAPI `/docs`, `/metrics`,
+/// dashboard.
 pub fn router(state: AppState) -> Router {
-    let mut app = Router::new()
-        .merge(routes::system::routes())
-        .merge(routes::setup::routes())
-        .merge(middleware::setup_guard::guarded(
-            routes::protected_routes(),
-            state.clone(),
-        ));
+    let mut routes = routes::all(&state);
     if state.config().docs_enabled {
-        app = app.merge(docs::routes());
+        routes = routes.merge(docs::routes(&state));
     }
-    if state.metrics().is_some() {
-        app = app.route("/metrics", get(routes::system::metrics));
-    }
-    finish(app.fallback(dashboard::fallback), state)
+    finish(routes.into_router().fallback(dashboard::fallback), state)
 }
 
 /// Router operasional minimal (mode `worker`): health, ready, version, metrics.
 pub fn ops_router(state: AppState) -> Router {
-    let mut app = routes::system::routes();
-    if state.metrics().is_some() {
-        app = app.route("/metrics", get(routes::system::metrics));
-    }
-    finish(app.fallback(routes::not_found), state)
+    let routes = routes::system::routes(&state);
+    finish(routes.into_router().fallback(routes::not_found), state)
 }
 
 fn finish(app: Router<AppState>, state: AppState) -> Router {
     let max_body = state.config().max_body_bytes;
     let cors = middleware::cors::layer(state.config());
-    app.method_not_allowed_fallback(routes::method_not_allowed)
-        .layer(DefaultBodyLimit::max(max_body))
+    app.layer(DefaultBodyLimit::max(max_body))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             middleware::request_context,

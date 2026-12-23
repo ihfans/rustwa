@@ -154,10 +154,26 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['audit_logs', 'platform_audit_logs'] LOOP
+  FOREACH t IN ARRAY ARRAY['audit_logs', 'audit_checkpoints'] LOOP
     IF to_regclass('public.' || t) IS NOT NULL THEN
       EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON public.%I FROM rustwa_app', t);
       EXECUTE format('GRANT SELECT, INSERT ON public.%I TO rustwa_app', t);
+    END IF;
+  END LOOP;
+END
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 7. Tabel yang barisnya tidak pernah dihapus aplikasi: kepala hash chain audit
+--    dan kunci enkripsi (kunci dimusnahkan lewat UPDATE status, bukan DELETE).
+-- -----------------------------------------------------------------------------
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['audit_chain_heads', 'encryption_keys'] LOOP
+    IF to_regclass('public.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE DELETE, TRUNCATE ON public.%I FROM rustwa_app', t);
     END IF;
   END LOOP;
 END

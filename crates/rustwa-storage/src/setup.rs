@@ -6,8 +6,9 @@
 //!    pemanggil. Token baru juga bisa diterbitkan lewat `rustwa-server setup-token`.
 //! 2. `POST /v1/setup/verify` memanggil [`verify_token`]: perbandingan constant-time, token
 //!    langsung dihanguskan, status menjadi `token_verified`, dan diterbitkan *setup session*
-//!    singkat untuk langkah berikutnya (pembuatan admin pertama - Fase 2).
-//! 3. Fase 2 memanggil [`complete`] setelah admin pertama dibuat.
+//!    singkat untuk langkah berikutnya (pembuatan admin pertama).
+//! 3. Pembuatan admin pertama memanggil [`lock_session`] lalu [`mark_completed`] dalam satu
+//!    transaksi.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -15,7 +16,7 @@ use std::time::Duration;
 use rustwa_core::token::{DEFAULT_TOKEN_BYTES, constant_time_eq, generate_token, hash_token};
 use rustwa_core::{Error, ErrorCode};
 use serde::Serialize;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
 
 use crate::StorageError;
@@ -285,8 +286,57 @@ pub async fn verify_session(pool: &PgPool, session_token: &str) -> Result<bool, 
     }))
 }
 
-/// Tandai setup selesai (dipanggil dalam transaksi pembuatan admin pertama, Fase 2).
+fn check_session(
+    (status, hash, unexpired): (String, Option<Vec<u8>>, bool),
+    session_token: &str,
+) -> Result<(), Error> {
+    let status = SetupStatus::parse(&status);
+    if status == SetupStatus::Completed {
+        return Err(ErrorCode::SetupAlreadyCompleted.into());
+    }
+    let matches = status == SetupStatus::TokenVerified
+        && hash
+            .as_deref()
+            .is_some_and(|h| constant_time_eq(&hash_token(session_token), h));
+    match (matches, unexpired) {
+        (true, true) => Ok(()),
+        (true, false) => Err(ErrorCode::SetupTokenExpired.into()),
+        (false, _) => Err(ErrorCode::SetupTokenInvalid.into()),
+    }
+}
+
+/// Check a setup session without locking, to reject bad requests before expensive work.
+pub async fn precheck_session(pool: &PgPool, session_token: &str) -> Result<(), Error> {
+    let row = sqlx::query_as(
+        "SELECT status, setup_session_hash, coalesce(setup_session_expires_at > now(), false)
+         FROM instance_setup WHERE id = 1",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(StorageError::from)?;
+    check_session(row, session_token)
+}
+
+/// Lock the setup row and check the setup session again inside the transaction that creates the
+/// first admin. Concurrent callers wait here, then see the completed status.
+pub async fn lock_session(conn: &mut PgConnection, session_token: &str) -> Result<(), Error> {
+    let row = sqlx::query_as(
+        "SELECT status, setup_session_hash, coalesce(setup_session_expires_at > now(), false)
+         FROM instance_setup WHERE id = 1 FOR UPDATE",
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(StorageError::from)?;
+    check_session(row, session_token)
+}
+
+/// Tandai setup selesai (dipanggil dalam transaksi pembuatan admin pertama).
 pub async fn complete(tx: &mut Transaction<'_, Postgres>) -> Result<(), StorageError> {
+    mark_completed(tx).await
+}
+
+/// Same as [`complete`] for callers that hold a plain connection inside a transaction.
+pub async fn mark_completed(conn: &mut PgConnection) -> Result<(), StorageError> {
     sqlx::query(
         "UPDATE instance_setup SET
             status = 'completed',
@@ -297,10 +347,10 @@ pub async fn complete(tx: &mut Transaction<'_, Postgres>) -> Result<(), StorageE
             updated_at = now()
          WHERE id = 1",
     )
-    .execute(&mut **tx)
+    .execute(&mut *conn)
     .await?;
     audit::insert(
-        &mut **tx,
+        &mut *conn,
         &NewAuditEntry::new(ActorType::System, "setup.completed").resource("instance_setup", None),
     )
     .await?;

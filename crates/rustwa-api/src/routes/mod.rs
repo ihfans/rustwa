@@ -1,25 +1,30 @@
 //! Handler HTTP.
 
+pub mod admin;
+pub mod api_keys;
+pub mod audit;
+pub mod auth;
 pub mod setup;
 pub mod system;
+pub mod users;
 
-use axum::Router;
 use rustwa_core::ErrorCode;
 
+use crate::access::ApiRoutes;
 use crate::{ApiError, AppState};
 
-/// Route yang memerlukan setup selesai (dibungkus guard `SETUP_REQUIRED`). Fase 2 dst.
-/// menambahkan route tenant/auth di sini.
-pub fn protected_routes() -> Router<AppState> {
-    Router::new()
+/// Every API route with its access rule.
+pub fn all(state: &AppState) -> ApiRoutes {
+    system::routes(state)
+        .merge(setup::routes(state))
+        .merge(auth::routes(state))
+        .merge(users::routes(state))
+        .merge(api_keys::routes(state))
+        .merge(audit::routes(state))
+        .merge(admin::routes(state))
 }
 
 /// 404 berformat standar.
 pub async fn not_found() -> ApiError {
     ApiError::new(ErrorCode::NotFound)
-}
-
-/// 405 berformat standar.
-pub async fn method_not_allowed() -> ApiError {
-    ApiError::new(ErrorCode::MethodNotAllowed)
 }

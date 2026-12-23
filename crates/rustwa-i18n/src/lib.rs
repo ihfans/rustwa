@@ -152,6 +152,34 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
             "Setup has already been completed.",
             "Setup sudah diselesaikan.",
         ),
+        "INVALID_CREDENTIALS" => (
+            "The email or password is incorrect.",
+            "Email atau kata sandi salah.",
+        ),
+        "SESSION_EXPIRED" => (
+            "Your session has expired. Please sign in again.",
+            "Sesi Anda sudah berakhir. Silakan masuk kembali.",
+        ),
+        "CSRF_INVALID" => (
+            "The security token is missing or invalid. Reload the page and try again.",
+            "Token keamanan tidak ada atau tidak valid. Muat ulang halaman lalu coba lagi.",
+        ),
+        "STEP_UP_REQUIRED" => (
+            "Confirm your password to continue.",
+            "Konfirmasi kata sandi Anda untuk melanjutkan.",
+        ),
+        "TENANT_SUSPENDED" => (
+            "This workspace is suspended. Contact the platform administrator.",
+            "Workspace ini ditangguhkan. Hubungi administrator platform.",
+        ),
+        "WEAK_PASSWORD" => (
+            "This password is not acceptable. Use a longer or less common password.",
+            "Kata sandi ini tidak dapat diterima. Gunakan yang lebih panjang atau tidak umum.",
+        ),
+        "QUOTA_EXCEEDED" => (
+            "The limit of your plan has been reached.",
+            "Batas paket Anda sudah tercapai.",
+        ),
         "CAPABILITY_NOT_SUPPORTED" => (
             "This capability is not supported by the selected provider.",
             "Kemampuan ini tidak didukung oleh provider yang dipilih.",

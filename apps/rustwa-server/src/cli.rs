@@ -89,8 +89,37 @@ pub enum Command {
         #[arg(long)]
         key_file: Option<PathBuf>,
     },
+    /// Verifikasi integritas audit log dan buat checkpoint.
+    #[command(subcommand)]
+    Audit(AuditCommand),
     /// Tampilkan versi.
     Version,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AuditCommand {
+    /// Periksa hash chain dan checkpoint. Exit code bukan nol bila ada kerusakan.
+    Verify {
+        /// File master key (default: RUSTWA_MASTER_KEY_FILE). Ulangi untuk menyertakan kunci lama.
+        #[arg(long)]
+        key_file: Vec<PathBuf>,
+        /// Salinan checkpoint dari luar database (keluaran `audit checkpoint`). Bisa diulang.
+        #[arg(long)]
+        checkpoint_file: Vec<PathBuf>,
+        /// Gagal juga bila ada rantai yang tidak dijamin checkpoint yang diperiksa.
+        #[arg(long)]
+        require_checkpoints: bool,
+    },
+    /// Verifikasi lalu tanda tangani ujung setiap rantai.
+    Checkpoint {
+        /// File master key (default: RUSTWA_MASTER_KEY_FILE). Yang pertama menandatangani,
+        /// sisanya hanya memeriksa checkpoint lama.
+        #[arg(long)]
+        key_file: Vec<PathBuf>,
+        /// File JSON Lines tempat checkpoint ditambahkan. Simpan di luar server database.
+        #[arg(long, short)]
+        output: PathBuf,
+    },
 }
 
 #[cfg(test)]

@@ -29,6 +29,13 @@ pub enum ErrorCode {
     SetupTokenInvalid,
     SetupTokenExpired,
     SetupAlreadyCompleted,
+    InvalidCredentials,
+    SessionExpired,
+    CsrfInvalid,
+    StepUpRequired,
+    TenantSuspended,
+    WeakPassword,
+    QuotaExceeded,
     CapabilityNotSupported,
     ServiceUnavailable,
     InternalError,
@@ -53,6 +60,13 @@ impl ErrorCode {
         ErrorCode::SetupTokenInvalid,
         ErrorCode::SetupTokenExpired,
         ErrorCode::SetupAlreadyCompleted,
+        ErrorCode::InvalidCredentials,
+        ErrorCode::SessionExpired,
+        ErrorCode::CsrfInvalid,
+        ErrorCode::StepUpRequired,
+        ErrorCode::TenantSuspended,
+        ErrorCode::WeakPassword,
+        ErrorCode::QuotaExceeded,
         ErrorCode::CapabilityNotSupported,
         ErrorCode::ServiceUnavailable,
         ErrorCode::InternalError,
@@ -77,6 +91,13 @@ impl ErrorCode {
             ErrorCode::SetupTokenInvalid => "SETUP_TOKEN_INVALID",
             ErrorCode::SetupTokenExpired => "SETUP_TOKEN_EXPIRED",
             ErrorCode::SetupAlreadyCompleted => "SETUP_ALREADY_COMPLETED",
+            ErrorCode::InvalidCredentials => "INVALID_CREDENTIALS",
+            ErrorCode::SessionExpired => "SESSION_EXPIRED",
+            ErrorCode::CsrfInvalid => "CSRF_INVALID",
+            ErrorCode::StepUpRequired => "STEP_UP_REQUIRED",
+            ErrorCode::TenantSuspended => "TENANT_SUSPENDED",
+            ErrorCode::WeakPassword => "WEAK_PASSWORD",
+            ErrorCode::QuotaExceeded => "QUOTA_EXCEEDED",
             ErrorCode::CapabilityNotSupported => "CAPABILITY_NOT_SUPPORTED",
             ErrorCode::ServiceUnavailable => "SERVICE_UNAVAILABLE",
             ErrorCode::InternalError => "INTERNAL_ERROR",
@@ -89,16 +110,24 @@ impl ErrorCode {
             ErrorCode::BadRequest | ErrorCode::InvalidJson => 400,
             ErrorCode::Unauthorized
             | ErrorCode::SetupTokenInvalid
-            | ErrorCode::SetupTokenExpired => 401,
-            ErrorCode::Forbidden | ErrorCode::SetupRequired => 403,
+            | ErrorCode::SetupTokenExpired
+            | ErrorCode::InvalidCredentials
+            | ErrorCode::SessionExpired => 401,
+            ErrorCode::Forbidden
+            | ErrorCode::SetupRequired
+            | ErrorCode::CsrfInvalid
+            | ErrorCode::StepUpRequired
+            | ErrorCode::TenantSuspended => 403,
             ErrorCode::NotFound => 404,
             ErrorCode::MethodNotAllowed => 405,
             ErrorCode::RequestTimeout => 408,
             ErrorCode::Conflict | ErrorCode::SetupAlreadyCompleted => 409,
             ErrorCode::PayloadTooLarge => 413,
             ErrorCode::UnsupportedMediaType => 415,
-            ErrorCode::ValidationError | ErrorCode::CapabilityNotSupported => 422,
-            ErrorCode::RateLimited => 429,
+            ErrorCode::ValidationError
+            | ErrorCode::CapabilityNotSupported
+            | ErrorCode::WeakPassword => 422,
+            ErrorCode::RateLimited | ErrorCode::QuotaExceeded => 429,
             ErrorCode::InternalError => 500,
             ErrorCode::ServiceUnavailable => 503,
         }

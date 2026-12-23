@@ -1,0 +1,33 @@
+[package]
+name = "rustwa-auth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-i18n.workspace = true
+rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+argon2.workspace = true
+hex.workspace = true
+ipnet.workspace = true
+metrics.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rustwa-storage = { workspace = true, features = ["test-support"] }
+tokio.workspace = true

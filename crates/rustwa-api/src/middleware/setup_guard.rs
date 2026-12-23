@@ -16,12 +16,19 @@ pub fn guarded(router: Router<AppState>, state: AppState) -> Router<AppState> {
 }
 
 async fn require_setup(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if !state.setup_completed_cached() {
-        match setup::status(state.pool()).await {
-            Ok(SetupStatus::Completed) => state.mark_setup_completed(),
-            Ok(_) => return ApiError::new(ErrorCode::SetupRequired).into_response(),
-            Err(e) => return ApiError::from(e).into_response(),
-        }
+    match ensure_setup(&state).await {
+        Ok(()) => next.run(req).await,
+        Err(e) => e.into_response(),
     }
-    next.run(req).await
+}
+
+/// `SETUP_REQUIRED` until setup is completed.
+pub async fn ensure_setup(state: &AppState) -> Result<(), ApiError> {
+    if !state.setup_completed_cached() {
+        if setup::status(state.pool()).await? != SetupStatus::Completed {
+            return Err(ErrorCode::SetupRequired.into());
+        }
+        state.mark_setup_completed();
+    }
+    Ok(())
 }

@@ -15,6 +15,7 @@ use rustwa_observability::names;
 use tracing::{Instrument, debug, info, info_span, warn};
 
 use crate::context::{self, RequestContext};
+use crate::extract::{ClientIp, peer_ip};
 use crate::{ApiError, AppState};
 
 /// Header ID request.
@@ -39,6 +40,12 @@ pub async fn request_context(
         locale,
     };
     req.extensions_mut().insert(ctx.clone());
+    let ip = ClientIp::resolve(
+        peer_ip(req.extensions()),
+        req.headers(),
+        state.trusted_proxies(),
+    );
+    req.extensions_mut().insert(ip);
 
     let method = req.method().clone();
     // Hanya template route (bukan path mentah) agar token di URL tidak masuk log/metrics.

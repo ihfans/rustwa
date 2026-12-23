@@ -14,8 +14,10 @@ workspace = true
 [dependencies]
 rustwa-core.workspace = true
 rustwa-config.workspace = true
+rustwa-crypto.workspace = true
 rustwa-observability.workspace = true
 rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
 rustwa-jobs.workspace = true
 rustwa-api.workspace = true
 tokio.workspace = true
@@ -33,4 +35,6 @@ rand.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+rustwa-storage = { workspace = true, features = ["test-support"] }
+sqlx.workspace = true
 tempfile.workspace = true

@@ -33,6 +33,8 @@ pub enum IdPrefix {
     Job,
     ApiKey,
     Audit,
+    /// Dashboard login session (`Session` is a WhatsApp session).
+    LoginSession,
 }
 
 impl IdPrefix {
@@ -51,6 +53,7 @@ impl IdPrefix {
         IdPrefix::Job,
         IdPrefix::ApiKey,
         IdPrefix::Audit,
+        IdPrefix::LoginSession,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -69,6 +72,7 @@ impl IdPrefix {
             IdPrefix::Job => "job",
             IdPrefix::ApiKey => "key",
             IdPrefix::Audit => "aud",
+            IdPrefix::LoginSession => "lgn",
         }
     }
 

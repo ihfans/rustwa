@@ -4,6 +4,8 @@
 //! compile-time) agar build tidak memerlukan database maupun folder `.sqlx`.
 
 pub mod audit;
+pub mod audit_chain;
+pub mod encryption_keys;
 pub mod setup;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -93,6 +95,30 @@ pub async fn migrate(pool: &PgPool) -> Result<(), StorageError> {
 pub async fn ping(pool: &PgPool) -> Result<(), StorageError> {
     sqlx::query("SELECT 1").execute(pool).await?;
     Ok(())
+}
+
+/// Database role of the application, with the attributes that switch off row-level security.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct DatabaseRole {
+    pub name: String,
+    pub superuser: bool,
+    pub bypass_rls: bool,
+}
+
+impl DatabaseRole {
+    pub async fn current(pool: &PgPool) -> Result<Self, StorageError> {
+        Ok(sqlx::query_as(
+            "SELECT rolname::text AS name, rolsuper AS superuser, rolbypassrls AS bypass_rls
+             FROM pg_roles WHERE rolname = current_user",
+        )
+        .fetch_one(pool)
+        .await?)
+    }
+
+    /// Whether row-level security applies to this role.
+    pub fn is_restricted(&self) -> bool {
+        !self.superuser && !self.bypass_rls
+    }
 }
 
 /// Versi migrasi terbaru yang tertanam di binary.

@@ -97,11 +97,18 @@ impl IntoResponse for ApiError {
             tracing::debug!(error = %self.0, code = code.as_str(), "request rejected");
         }
         let mut response = (status, Json(error_envelope(code, self.0.details()))).into_response();
-        if code == ErrorCode::ServiceUnavailable {
-            response.headers_mut().insert(
-                http::header::RETRY_AFTER,
-                http::HeaderValue::from_static("5"),
-            );
+        let retry_after = match code {
+            ErrorCode::ServiceUnavailable => Some(5),
+            ErrorCode::RateLimited => self
+                .0
+                .details()
+                .and_then(|d| d["retry_after_seconds"].as_u64()),
+            _ => None,
+        };
+        if let Some(secs) = retry_after {
+            response
+                .headers_mut()
+                .insert(http::header::RETRY_AFTER, http::HeaderValue::from(secs));
         }
         response
     }

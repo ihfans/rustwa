@@ -16,6 +16,8 @@ rustwa-config.workspace = true
 rustwa-i18n.workspace = true
 rustwa-observability.workspace = true
 rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+rustwa-auth.workspace = true
 axum.workspace = true
 tower.workspace = true
 tower-http.workspace = true
@@ -33,8 +35,11 @@ utoipa-scalar.workspace = true
 time.workspace = true
 hex.workspace = true
 rand.workspace = true
+ipnet.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 rustwa-storage = { workspace = true, features = ["test-support"] }
 http-body-util.workspace = true
 tower.workspace = true
+sqlx.workspace = true

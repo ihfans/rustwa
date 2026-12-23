@@ -2,23 +2,27 @@
 
 use std::time::Duration;
 
-use axum::Router;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use http::header;
+use http::{Method, header};
 use rustwa_core::{ATTRIBUTION, Error, ErrorCode, PRODUCT_NAME};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::access::{Access, ApiRoutes};
 use crate::error::ErrorEnvelope;
 use crate::{ApiError, ApiResponse, AppState};
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/v1/health", get(health))
-        .route("/v1/ready", get(ready))
-        .route("/v1/version", get(version))
+pub fn routes(state: &AppState) -> ApiRoutes {
+    let routes = ApiRoutes::new(state.clone())
+        .route(Method::GET, "/v1/health", Access::Open, health)
+        .route(Method::GET, "/v1/ready", Access::Open, ready)
+        .route(Method::GET, "/v1/version", Access::Open, version);
+    if state.metrics().is_some() {
+        routes.route(Method::GET, "/metrics", Access::Open, metrics)
+    } else {
+        routes
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]

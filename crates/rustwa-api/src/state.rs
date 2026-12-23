@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use ipnet::IpNet;
 use metrics_exporter_prometheus::PrometheusHandle;
+use rustwa_auth::AuthService;
 use rustwa_config::Config;
 use rustwa_storage::PgPool;
 
@@ -28,6 +30,8 @@ struct Inner {
     build: BuildInfo,
     started_at: Instant,
     setup_completed: AtomicBool,
+    auth: AuthService,
+    trusted_proxies: Vec<IpNet>,
 }
 
 impl AppState {
@@ -39,6 +43,8 @@ impl AppState {
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
+                auth: AuthService::new(pool.clone()),
+                trusted_proxies: config.trusted_proxies(),
                 pool,
                 config,
                 metrics,
@@ -51,6 +57,14 @@ impl AppState {
 
     pub fn pool(&self) -> &PgPool {
         &self.inner.pool
+    }
+
+    pub fn auth(&self) -> &AuthService {
+        &self.inner.auth
+    }
+
+    pub fn trusted_proxies(&self) -> &[IpNet] {
+        &self.inner.trusted_proxies
     }
 
     pub fn config(&self) -> &Config {

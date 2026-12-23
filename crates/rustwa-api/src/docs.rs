@@ -1,15 +1,15 @@
 //! OpenAPI (utoipa) + Scalar UI di `/docs`; spesifikasi JSON di `/openapi.json`.
 
-use axum::Router;
 use axum::response::{Html, IntoResponse, Response};
-use axum::routing::get;
-use http::header;
-use utoipa::OpenApi;
+use http::{Method, header};
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 use utoipa_scalar::Scalar;
 
 use crate::AppState;
+use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
-use crate::routes::{setup, system};
+use crate::routes::{admin, api_keys, audit, auth, setup, system, users};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -23,14 +23,63 @@ use crate::routes::{setup, system};
         system::version,
         setup::status,
         setup::verify,
+        setup::create_admin,
+        auth::login,
+        auth::refresh,
+        auth::logout,
+        auth::me,
+        auth::step_up,
+        auth::change_password,
+        auth::switch_tenant,
+        auth::list_sessions,
+        auth::revoke_session,
+        auth::revoke_all_sessions,
+        users::list,
+        users::update,
+        users::remove,
+        api_keys::list,
+        api_keys::create,
+        api_keys::rotate,
+        api_keys::revoke,
+        audit::list,
+        admin::list,
+        admin::get,
+        admin::suspend,
+        admin::reactivate,
     ),
+    modifiers(&SecuritySchemes),
     components(schemas(ErrorEnvelope, ErrorBody)),
     tags(
         (name = "system", description = "Health, readiness and version"),
         (name = "setup", description = "First-run instance setup"),
+        (name = "auth", description = "Dashboard login sessions. Unsafe requests need the `X-CSRF-Token` header"),
+        (name = "users", description = "Members of the active tenant"),
+        (name = "api-keys", description = "API keys of the active tenant"),
+        (name = "audit", description = "Audit log of the active tenant"),
+        (name = "admin", description = "Platform administration"),
     )
 )]
 pub struct ApiDoc;
+
+struct SecuritySchemes;
+
+impl Modify for SecuritySchemes {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "session",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(crate::cookies::ACCESS))),
+        );
+        components.add_security_scheme(
+            "refresh",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(crate::cookies::REFRESH))),
+        );
+        components.add_security_scheme(
+            "api_key",
+            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+        );
+    }
+}
 
 /// CSP khusus halaman docs (Scalar dimuat dari CDN jsDelivr).
 const DOCS_CSP: &str = "default-src 'none'; script-src https://cdn.jsdelivr.net; \
@@ -45,10 +94,10 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     doc
 }
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/docs", get(scalar))
-        .route("/openapi.json", get(spec))
+pub fn routes(state: &AppState) -> ApiRoutes {
+    ApiRoutes::new(state.clone())
+        .route(Method::GET, "/docs", Access::Open, scalar)
+        .route(Method::GET, "/openapi.json", Access::Open, spec)
 }
 
 async fn spec() -> Response {

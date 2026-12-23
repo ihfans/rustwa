@@ -19,11 +19,14 @@ all = { level = "warn", priority = -1 }
 [workspace.dependencies]
 # --- crate internal ---
 rustwa-core = { path = "crates/rustwa-core" }
+rustwa-crypto = { path = "crates/rustwa-crypto" }
 rustwa-config = { path = "crates/rustwa-config" }
 rustwa-i18n = { path = "crates/rustwa-i18n" }
 rustwa-observability = { path = "crates/rustwa-observability" }
 rustwa-storage = { path = "crates/rustwa-storage" }
 rustwa-jobs = { path = "crates/rustwa-jobs" }
+rustwa-tenancy = { path = "crates/rustwa-tenancy" }
+rustwa-auth = { path = "crates/rustwa-auth" }
 rustwa-api = { path = "crates/rustwa-api" }
 
 # --- runtime & async ---
@@ -49,6 +52,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio
 uuid = { version = "1.29", features = ["v7", "serde"] }
 time = { version = "0.3.55", features = ["serde", "formatting", "parsing"] }
 url = "2.5.9"
+ipnet = "2.12.3"
 
 # --- error ---
 thiserror = "2.0.21"
@@ -72,6 +76,10 @@ sha2 = "0.11.3"
 hex = "0.4.3"
 base64 = "0.22.1"
 chacha20poly1305 = "0.11.0"
+hkdf = "0.13.0"
+hmac = "0.13.0"
+zeroize = "1.9.2"
+argon2 = { version = "0.6.0", features = ["zeroize"] }
 
 # --- dashboard & OpenAPI ---
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
@@ -81,3 +89,9 @@ utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 
 # --- testing ---
 tempfile = "3.27.0"
+
+# Argon2 is unusably slow without optimisation, also in local builds and tests.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

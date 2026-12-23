@@ -1,5 +1,6 @@
 //! Binary utama RustWa (by:sumberdev).
 
+mod audit_cmd;
 mod backup;
 mod cli;
 mod healthcheck;
@@ -90,6 +91,7 @@ fn main() -> ExitCode {
                 output,
                 key_file,
             } => backup::decrypt_file(&config, &input, &output, key_file.as_deref()).await,
+            Command::Audit(command) => audit_cmd::run(&config, command).await,
             Command::Version | Command::Healthcheck { .. } => Ok(()),
         }
     });

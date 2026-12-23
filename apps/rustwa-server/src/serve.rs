@@ -8,7 +8,7 @@ use rustwa_api::AppState;
 use rustwa_config::Config;
 use rustwa_jobs::{HandlerRegistry, JobContext, JobQueue, Worker, WorkerConfig};
 use rustwa_storage::setup::{self, EnsureOutcome};
-use rustwa_storage::{PgPool, PoolSettings};
+use rustwa_storage::{DatabaseRole, PgPool, PoolSettings};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -142,6 +142,30 @@ fn job_registry() -> HandlerRegistry {
     HandlerRegistry::new().register("system.noop", |_ctx: JobContext| async { Ok(()) })
 }
 
+/// Tenants are kept apart by row-level security, which PostgreSQL skips for superusers and
+/// `BYPASSRLS` roles. Refuse such a role in production, warn in development.
+fn check_database_role(role: &DatabaseRole, production: bool) -> Result<()> {
+    if role.is_restricted() {
+        return Ok(());
+    }
+    let attribute = if role.superuser {
+        "is a superuser"
+    } else {
+        "has BYPASSRLS"
+    };
+    let problem = format!(
+        "database role \"{}\" {attribute}, so row-level security between tenants is not in effect",
+        role.name
+    );
+    if production {
+        bail!(
+            "{problem}; set DATABASE_URL to a role without SUPERUSER and BYPASSRLS, such as rustwa_app"
+        );
+    }
+    warn!("{problem}; this is refused in production");
+    Ok(())
+}
+
 /// `rustwa-server serve`.
 pub async fn run(config: Config) -> Result<()> {
     let build = build_info();
@@ -171,6 +195,10 @@ pub async fn run(config: Config) -> Result<()> {
     };
 
     let pool = connect(&config).await?;
+    let role = DatabaseRole::current(&pool)
+        .await
+        .context("cannot read the attributes of the database role")?;
+    check_database_role(&role, config.is_production())?;
     if config.auto_migrate {
         rustwa_storage::migrate(&pool)
             .await
@@ -296,4 +324,65 @@ pub async fn run(config: Config) -> Result<()> {
     pool.close().await;
     info!("rustwa stopped");
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustwa_config::Environment;
+    use rustwa_storage::test_support::{TestDb, test_database_url};
+
+    #[test]
+    fn roles_that_bypass_row_security_are_refused_in_production() {
+        let role = |superuser, bypass_rls| DatabaseRole {
+            name: "app".into(),
+            superuser,
+            bypass_rls,
+        };
+        for (superuser, bypass_rls, expected) in [
+            (true, false, "is a superuser"),
+            (true, true, "is a superuser"),
+            (false, true, "has BYPASSRLS"),
+        ] {
+            let role = role(superuser, bypass_rls);
+            let message = check_database_role(&role, true).unwrap_err().to_string();
+            assert!(message.contains(expected), "{message}");
+            assert!(message.contains("DATABASE_URL"), "{message}");
+            check_database_role(&role, false).unwrap();
+        }
+        check_database_role(&role(false, false), true).unwrap();
+    }
+
+    #[tokio::test]
+    async fn role_attributes_are_read_from_the_database() {
+        let db = TestDb::new().await;
+        let app = db.app_pool().await;
+        let role = DatabaseRole::current(&app).await.unwrap();
+        assert_eq!(role.name, rustwa_storage::test_support::APP_ROLE);
+        check_database_role(&role, true).unwrap();
+        app.close().await;
+
+        // The test database user creates roles, and is a superuser both locally and in CI.
+        let role = DatabaseRole::current(db.pool()).await.unwrap();
+        assert!(check_database_role(&role, true).is_err());
+        db.cleanup().await;
+    }
+
+    #[tokio::test]
+    async fn serve_refuses_to_start_with_a_superuser_in_production() {
+        let config = Config {
+            env: Environment::Production,
+            database_url: Some(test_database_url().into()),
+            auto_migrate: false,
+            metrics_enabled: false,
+            port: 0,
+            ..Config::default()
+        };
+        let started = tokio::time::timeout(Duration::from_secs(20), run(config)).await;
+        let error = started
+            .expect("the server started")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("row-level security"), "{error}");
+    }
 }
