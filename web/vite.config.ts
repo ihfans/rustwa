@@ -15,7 +15,8 @@ export default defineConfig({
     },
   },
   server: {
-    host: "127.0.0.1",
+    // Passkeys work on localhost but not on a bare IP address.
+    host: "localhost",
     port: 5173,
     proxy: Object.fromEntries(proxied.map((p) => [p, { target: BACKEND, changeOrigin: false }])),
   },

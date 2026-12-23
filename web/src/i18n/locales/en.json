@@ -101,7 +101,7 @@
     "waitSeconds_one": "Try again in {{count}} second.",
     "waitSeconds_other": "Try again in {{count}} seconds.",
     "sessionExpired": "Your session has ended. Sign in again to continue.",
-    "methodsNotAvailable": "Password reset by email, passkeys, and single sign-on are not available yet."
+    "methodsNotAvailable": "Password reset by email and single sign-on are not available yet."
   },
   "setup": {
     "title": "Initial setup",
@@ -160,7 +160,10 @@
     "unexpected": "Something went wrong in the page. Try again.",
     "retryAfter_one": "Try again in {{count}} second.",
     "retryAfter_other": "Try again in {{count}} seconds.",
-    "lastOwner": "This is the last owner. Make someone else an owner first."
+    "lastOwner": "This is the last owner. Make someone else an owner first.",
+    "lastPasskey": "Platform staff need at least one passkey. Add another one first.",
+    "ownSecondFactorMissing": "Set up two-step sign-in for yourself before requiring it.",
+    "ownAddressNotIncluded": "This would lock you out: your own address is not in the list."
   },
   "notFound": {
     "title": "Page not found",
@@ -186,7 +189,9 @@
     "description": "This action needs a recent password check. It continues as soon as you confirm.",
     "password": "Your password",
     "confirm": "Confirm",
-    "wrongPassword": "That password is not correct."
+    "wrongPassword": "That password is not correct.",
+    "identityTitle": "Confirm it is you",
+    "identityDescription": "This action needs a recent identity check. It continues as soon as you confirm."
   },
   "password": {
     "title": "Password",
@@ -206,9 +211,7 @@
     "common": "This password is too common. Choose one that is harder to guess."
   },
   "settings": {
-    "description": "Your sign-in details and active devices.",
-    "moreSignIn": "Other sign-in methods",
-    "moreSignInNotAvailable": "Passkeys, authenticator app codes, and single sign-on are not available yet."
+    "description": "Your sign-in details, active devices, and workspace security."
   },
   "sessions": {
     "title": "Active devices",
@@ -411,5 +414,76 @@
   "forbidden": {
     "title": "No access",
     "adminDescription": "The admin panel is only for platform staff. Your account has no platform role."
+  },
+  "mfa": {
+    "title": "Two-step sign-in",
+    "description": "Protect your account with something besides your password. Changes here sign you out on every other device.",
+    "on": "On",
+    "passkeys": "Passkeys",
+    "passkeysDescription": "Sign in with your fingerprint, face, screen lock, or a security key. Passkeys cannot be phished.",
+    "passkeyUnavailable": "Passkeys need this instance to run on HTTPS with a host name, or on localhost.",
+    "passkeyUnsupported": "This browser does not support passkeys.",
+    "passkeyCancelled": "The passkey prompt was closed or timed out. Try again.",
+    "passkeyExists": "This device already has a passkey for your account.",
+    "addPasskey": "Add a passkey",
+    "addPasskeyDescription": "Your browser will ask you to create the passkey.",
+    "passkeyName": "Name (optional)",
+    "passkeyNameHint": "For example \"Work laptop\". Leave empty to use the browser and system name.",
+    "continue": "Continue",
+    "lastUsed": "Last used",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "removeDescription": "You can no longer sign in with it, and every other device is signed out.",
+    "totp": "Authenticator app",
+    "totpDescription": "Enter a six-digit code from an app on your phone when you sign in.",
+    "totpEnable": "Set up an authenticator app",
+    "totpDisable": "Turn off the authenticator app",
+    "totpSetupDescription": "Scan the QR code with your app, then enter the code it shows.",
+    "totpManual": "Or enter this key by hand:",
+    "qrLabel": "QR code for the authenticator app",
+    "turnOn": "Turn on",
+    "recoveryCodes": "Recovery codes",
+    "recoveryLeft_one": "{{count}} unused code left. Each one signs you in once if you lose your device.",
+    "recoveryLeft_other": "{{count}} unused codes left. Each one signs you in once if you lose your device.",
+    "recoveryReplace": "Create new recovery codes",
+    "recoveryReplaceDescription": "Your current recovery codes stop working.",
+    "recoveryTitle": "Save your recovery codes",
+    "recoveryDescription": "If you lose your device, each code signs you in once. They are shown only now, so keep them somewhere safe.",
+    "copyCodes": "Copy codes",
+    "copied": "Copied to the clipboard.",
+    "copyManual": "Automatic copy is not available here. Select the codes and copy them with your keyboard.",
+    "codesSaved": "I have saved the codes",
+    "loginTitle": "Confirm it is you",
+    "loginDescription": "Your password is correct. One more step to sign in.",
+    "usePasskey": "Use your passkey",
+    "useCode": "Use the authenticator app",
+    "useRecoveryCode": "Use a recovery code",
+    "code": "Authentication code",
+    "codeHint": "Six digits from your authenticator app.",
+    "recoveryCode": "Recovery code",
+    "recoveryCodeHint": "One of the codes you saved. It works once.",
+    "codeRequired": "Enter the code.",
+    "codeWrong": "That code is wrong or was already used.",
+    "expired": "The sign-in took too long. Enter your password again.",
+    "back": "Back",
+    "platformNotice": "The platform admin panel opens only after signing in with a passkey. Add one, or sign in with one you have.",
+    "passkeyNeededTitle": "Passkey needed",
+    "openSettings": "Open settings",
+    "workspaceNotice": "This workspace requires two-step sign-in. Set it up to continue."
+  },
+  "security": {
+    "title": "Security of {{name}}",
+    "description": "Rules for everyone in this workspace. They apply right away.",
+    "require2fa": "Require two-step sign-in",
+    "require2faHint": "Members without it cannot use the workspace until they set it up. API keys keep working.",
+    "idle": "Sign out after inactivity (minutes)",
+    "idleHint": "5 to 10080. Leave empty for no limit.",
+    "idleInvalid": "Enter a whole number from 5 to 10080.",
+    "maxAge": "Longest session (hours)",
+    "maxAgeHint": "1 to 720. Leave empty for the default of 30 days.",
+    "maxAgeInvalid": "Enter a whole number from 1 to 720.",
+    "networks": "Allowed networks",
+    "networksHint": "Addresses or ranges such as 203.0.113.0/24, also for API keys. Leave empty to allow any.",
+    "saved": "Security settings saved."
   }
 }

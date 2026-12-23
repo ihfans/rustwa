@@ -29,6 +29,8 @@ import { weakPasswordMessage } from "@/lib/labels";
 import { usePagedQuery } from "@/lib/paging";
 import { authKeys } from "@/lib/session";
 import { useAction } from "@/lib/use-action";
+import { SecondFactorsCard } from "./settings-mfa";
+import { WorkspaceSecurityCard } from "./settings-security";
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -36,12 +38,8 @@ export function SettingsPage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t("nav.settings")} description={t("settings.description")} />
       <PasswordCard />
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("settings.moreSignIn")}</CardTitle>
-          <CardDescription>{t("settings.moreSignInNotAvailable")}</CardDescription>
-        </CardHeader>
-      </Card>
+      <SecondFactorsCard />
+      <WorkspaceSecurityCard />
       <SessionsSection />
     </div>
   );

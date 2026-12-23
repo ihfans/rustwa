@@ -101,7 +101,7 @@
     "waitSeconds_one": "Coba lagi dalam {{count}} detik.",
     "waitSeconds_other": "Coba lagi dalam {{count}} detik.",
     "sessionExpired": "Sesi Anda telah berakhir. Masuk kembali untuk melanjutkan.",
-    "methodsNotAvailable": "Reset kata sandi lewat email, passkey, dan single sign-on belum tersedia."
+    "methodsNotAvailable": "Reset kata sandi lewat email dan single sign-on belum tersedia."
   },
   "setup": {
     "title": "Setup awal",
@@ -160,7 +160,10 @@
     "unexpected": "Terjadi kesalahan pada halaman. Coba lagi.",
     "retryAfter_one": "Coba lagi dalam {{count}} detik.",
     "retryAfter_other": "Coba lagi dalam {{count}} detik.",
-    "lastOwner": "Ini pemilik terakhir. Jadikan orang lain sebagai pemilik terlebih dahulu."
+    "lastOwner": "Ini pemilik terakhir. Jadikan orang lain sebagai pemilik terlebih dahulu.",
+    "lastPasskey": "Staf platform wajib punya minimal satu passkey. Tambahkan yang lain terlebih dahulu.",
+    "ownSecondFactorMissing": "Aktifkan masuk dua langkah untuk diri sendiri sebelum mewajibkannya.",
+    "ownAddressNotIncluded": "Ini akan mengunci Anda: alamat Anda sendiri tidak ada dalam daftar."
   },
   "notFound": {
     "title": "Halaman tidak ditemukan",
@@ -186,7 +189,9 @@
     "description": "Aksi ini membutuhkan pemeriksaan kata sandi terbaru. Aksi berlanjut begitu Anda mengonfirmasi.",
     "password": "Kata sandi Anda",
     "confirm": "Konfirmasi",
-    "wrongPassword": "Kata sandi tersebut salah."
+    "wrongPassword": "Kata sandi tersebut salah.",
+    "identityTitle": "Pastikan ini Anda",
+    "identityDescription": "Aksi ini membutuhkan pemeriksaan identitas terbaru. Aksi berlanjut begitu Anda mengonfirmasi."
   },
   "password": {
     "title": "Kata sandi",
@@ -206,9 +211,7 @@
     "common": "Kata sandi ini terlalu umum. Pilih yang lebih sulit ditebak."
   },
   "settings": {
-    "description": "Detail masuk dan perangkat aktif Anda.",
-    "moreSignIn": "Metode masuk lainnya",
-    "moreSignInNotAvailable": "Passkey, kode aplikasi autentikator, dan single sign-on belum tersedia."
+    "description": "Detail masuk, perangkat aktif, dan keamanan ruang kerja Anda."
   },
   "sessions": {
     "title": "Perangkat aktif",
@@ -411,5 +414,76 @@
   "forbidden": {
     "title": "Tidak ada akses",
     "adminDescription": "Panel admin hanya untuk staf platform. Akun Anda tidak memiliki peran platform."
+  },
+  "mfa": {
+    "title": "Masuk dua langkah",
+    "description": "Lindungi akun Anda dengan sesuatu selain kata sandi. Perubahan di sini mengeluarkan Anda dari semua perangkat lain.",
+    "on": "Aktif",
+    "passkeys": "Passkey",
+    "passkeysDescription": "Masuk dengan sidik jari, wajah, kunci layar, atau kunci keamanan. Passkey tidak bisa dicuri lewat phishing.",
+    "passkeyUnavailable": "Passkey mengharuskan instance ini berjalan di HTTPS dengan nama host, atau di localhost.",
+    "passkeyUnsupported": "Browser ini tidak mendukung passkey.",
+    "passkeyCancelled": "Permintaan passkey ditutup atau habis waktunya. Coba lagi.",
+    "passkeyExists": "Perangkat ini sudah punya passkey untuk akun Anda.",
+    "addPasskey": "Tambah passkey",
+    "addPasskeyDescription": "Browser akan meminta Anda membuat passkey.",
+    "passkeyName": "Nama (opsional)",
+    "passkeyNameHint": "Misalnya \"Laptop kantor\". Kosongkan untuk memakai nama browser dan sistem.",
+    "continue": "Lanjut",
+    "lastUsed": "Terakhir dipakai",
+    "remove": "Hapus",
+    "removeNamed": "Hapus {{name}}",
+    "removeDescription": "Anda tidak bisa lagi masuk dengannya, dan semua perangkat lain dikeluarkan.",
+    "totp": "Aplikasi autentikator",
+    "totpDescription": "Masukkan kode enam digit dari aplikasi di ponsel saat Anda masuk.",
+    "totpEnable": "Siapkan aplikasi autentikator",
+    "totpDisable": "Matikan aplikasi autentikator",
+    "totpSetupDescription": "Pindai kode QR dengan aplikasi Anda, lalu masukkan kode yang ditampilkan.",
+    "totpManual": "Atau masukkan kunci ini secara manual:",
+    "qrLabel": "Kode QR untuk aplikasi autentikator",
+    "turnOn": "Aktifkan",
+    "recoveryCodes": "Kode pemulihan",
+    "recoveryLeft_one": "Tersisa {{count}} kode. Setiap kode bisa dipakai masuk satu kali bila perangkat Anda hilang.",
+    "recoveryLeft_other": "Tersisa {{count}} kode. Setiap kode bisa dipakai masuk satu kali bila perangkat Anda hilang.",
+    "recoveryReplace": "Buat kode pemulihan baru",
+    "recoveryReplaceDescription": "Kode pemulihan Anda saat ini tidak berlaku lagi.",
+    "recoveryTitle": "Simpan kode pemulihan Anda",
+    "recoveryDescription": "Bila perangkat Anda hilang, setiap kode bisa dipakai masuk satu kali. Kode hanya ditampilkan sekarang, jadi simpan di tempat aman.",
+    "copyCodes": "Salin kode",
+    "copied": "Disalin ke papan klip.",
+    "copyManual": "Salin otomatis tidak tersedia di sini. Pilih kode lalu salin dengan keyboard.",
+    "codesSaved": "Kode sudah saya simpan",
+    "loginTitle": "Pastikan ini Anda",
+    "loginDescription": "Kata sandi Anda benar. Tinggal satu langkah lagi untuk masuk.",
+    "usePasskey": "Pakai passkey",
+    "useCode": "Pakai aplikasi autentikator",
+    "useRecoveryCode": "Pakai kode pemulihan",
+    "code": "Kode autentikasi",
+    "codeHint": "Enam digit dari aplikasi autentikator.",
+    "recoveryCode": "Kode pemulihan",
+    "recoveryCodeHint": "Salah satu kode yang Anda simpan. Berlaku satu kali.",
+    "codeRequired": "Masukkan kodenya.",
+    "codeWrong": "Kode salah atau sudah pernah dipakai.",
+    "expired": "Proses masuk terlalu lama. Masukkan kata sandi lagi.",
+    "back": "Kembali",
+    "platformNotice": "Panel admin platform hanya terbuka setelah masuk dengan passkey. Tambahkan passkey, atau masuk dengan yang sudah ada.",
+    "passkeyNeededTitle": "Perlu passkey",
+    "openSettings": "Buka pengaturan",
+    "workspaceNotice": "Ruang kerja ini mewajibkan masuk dua langkah. Aktifkan untuk melanjutkan."
+  },
+  "security": {
+    "title": "Keamanan {{name}}",
+    "description": "Aturan untuk semua orang di ruang kerja ini. Langsung berlaku.",
+    "require2fa": "Wajibkan masuk dua langkah",
+    "require2faHint": "Anggota yang belum mengaktifkannya tidak bisa memakai ruang kerja sampai menyiapkannya. API key tetap berfungsi.",
+    "idle": "Keluarkan setelah tidak aktif (menit)",
+    "idleHint": "5 sampai 10080. Kosongkan bila tanpa batas.",
+    "idleInvalid": "Masukkan bilangan bulat dari 5 sampai 10080.",
+    "maxAge": "Sesi terlama (jam)",
+    "maxAgeHint": "1 sampai 720. Kosongkan untuk bawaan 30 hari.",
+    "maxAgeInvalid": "Masukkan bilangan bulat dari 1 sampai 720.",
+    "networks": "Jaringan yang diizinkan",
+    "networksHint": "Alamat atau rentang seperti 203.0.113.0/24, berlaku juga untuk API key. Kosongkan untuk mengizinkan semua.",
+    "saved": "Pengaturan keamanan disimpan."
   }
 }

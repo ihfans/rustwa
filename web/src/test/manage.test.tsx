@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mockFetch } from "./fetch";
 import { renderAt } from "./render";
-import { fail, makeMe, ok } from "./session";
+import { fail, makeMe, noFactors, ok } from "./session";
 
 const created = "2026-12-01T00:00:00Z";
 const member = (id: string, name: string, role: string) => ({
@@ -317,7 +317,11 @@ describe("settings", () => {
 
   it("changes the password and explains rejections", async () => {
     let answer = () => fail(401, "INVALID_CREDENTIALS");
-    mockFetch({ "GET /v1/auth/sessions": sessions, "POST /v1/auth/password": () => answer() });
+    mockFetch({
+      "GET /v1/auth/sessions": sessions,
+      "GET /v1/auth/mfa": () => ok(noFactors),
+      "POST /v1/auth/password": () => answer(),
+    });
     const user = userEvent.setup();
     await renderAt("/settings", { me: makeMe() });
     await user.type(await screen.findByLabelText("Current password"), "old");
@@ -333,12 +337,13 @@ describe("settings", () => {
     await user.click(submit);
     expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
     expect(screen.getByLabelText("New password")).toHaveValue("");
-    expect(screen.getByText(/Passkeys, authenticator app codes/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Two-step sign-in" })).toBeInTheDocument();
   });
 
   it("revokes one or all other sessions, never the current one from the list", async () => {
     const fetchMock = mockFetch({
       "GET /v1/auth/sessions": sessions,
+      "GET /v1/auth/mfa": () => ok(noFactors),
       "DELETE /v1/auth/sessions/lgn_2": () => ok({}),
       "POST /v1/auth/sessions/revoke-all": () => ok({ revoked: 1 }),
     });

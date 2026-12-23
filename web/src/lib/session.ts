@@ -61,10 +61,16 @@ export async function requireSession(queryClient: QueryClient, href: string): Pr
   }
 }
 
-/** Route guard for the admin panel: also needs a platform role. */
+/** Platform staff must have proven a passkey in this session. */
+export class PasskeyRequiredError extends Error {
+  override readonly name = "PasskeyRequiredError";
+}
+
+/** Route guard for the admin panel: also needs a platform role and a passkey. */
 export async function requirePlatformRole(queryClient: QueryClient, href: string): Promise<void> {
   const me = await requireSession(queryClient, href);
   if (me.platform_roles.length === 0) throw new PlatformAccessError();
+  if (me.session.mfa_method !== "passkey") throw new PasskeyRequiredError();
 }
 
 /** For the sign-in page: is there already a usable session? Never throws. */

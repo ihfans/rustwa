@@ -5,7 +5,7 @@ import { AccountPanel } from "@/components/layout/account-panel";
 import { PublicFrame } from "@/components/layout/public-layout";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
-import { PlatformAccessError } from "@/lib/session";
+import { PasskeyRequiredError, PlatformAccessError } from "@/lib/session";
 
 /** Full-page state when a route cannot be shown at all. */
 export function RouteError({ error }: ErrorComponentProps) {
@@ -19,6 +19,19 @@ export function RouteError({ error }: ErrorComponentProps) {
           <p className="text-muted-foreground">{t("forbidden.adminDescription")}</p>
           <Link to="/" className={buttonVariants({ variant: "outline" })}>
             {t("admin.backToDashboard")}
+          </Link>
+        </div>
+      </PublicFrame>
+    );
+  }
+  if (error instanceof PasskeyRequiredError) {
+    return (
+      <PublicFrame>
+        <div className="flex max-w-md flex-col items-center gap-3 text-center">
+          <h1 className="text-2xl font-semibold">{t("mfa.passkeyNeededTitle")}</h1>
+          <p className="text-muted-foreground">{t("mfa.platformNotice")}</p>
+          <Link to="/settings" className={buttonVariants()}>
+            {t("mfa.openSettings")}
           </Link>
         </div>
       </PublicFrame>

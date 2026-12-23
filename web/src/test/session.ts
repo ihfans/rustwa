@@ -1,4 +1,5 @@
 import type { Me } from "@/lib/auth";
+import type { MfaStatus } from "@/lib/mfa-api";
 import { jsonResponse } from "./fetch";
 
 export function setCsrfCookie(value: string): void {
@@ -15,11 +16,24 @@ export function makeMe(overrides: Partial<Me> = {}): Me {
       locale: "en",
       timezone: "UTC",
     },
-    tenant: { id: "ten_1", name: "Acme", slug: "acme", status: "active", role: "owner" },
+    tenant: {
+      id: "ten_1",
+      name: "Acme",
+      slug: "acme",
+      status: "active",
+      role: "owner",
+      require_2fa: false,
+    },
     tenants: [{ id: "ten_1", name: "Acme", slug: "acme", role: "owner" }],
     platform_roles: [],
     permissions: ["message.send", "contact.read", "user.manage", "api_key.manage", "audit.read"],
-    session: { id: "lgn_1", expires_at: "2027-01-01T00:00:00Z", step_up_expires_at: null },
+    session: {
+      id: "lgn_1",
+      expires_at: "2027-01-01T00:00:00Z",
+      step_up_expires_at: null,
+      // Platform staff sign in with a passkey, or the admin panel stays closed.
+      mfa_method: overrides.platform_roles?.length ? "passkey" : null,
+    },
     ...overrides,
   };
 }
@@ -35,6 +49,15 @@ export const fail = (status: number, code: string, details: unknown = {}) =>
     },
     status,
   );
+
+export const noFactors: MfaStatus = {
+  passkeys: [],
+  totp_enabled: false,
+  recovery_codes_left: 0,
+  methods: [],
+  passkey_available: true,
+  totp_available: true,
+};
 
 /** Header sent with the n-th call of a fetch mock. */
 export function sentHeader(init: RequestInit | undefined, name: string): string | undefined {

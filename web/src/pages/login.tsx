@@ -1,22 +1,24 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter, useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { ErrorDetails } from "@/components/error-details";
+import { SecondFactorForm, type TypedFactor } from "@/components/second-factor-form";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
-import { login } from "@/lib/auth";
+import { login, type Me } from "@/lib/auth";
 import { translateFieldError } from "@/lib/form";
+import { finishLogin, finishLoginWithPasskey, type MfaPending } from "@/lib/mfa-api";
 import { safeRedirectPath } from "@/lib/redirect";
 import { adoptSession } from "@/lib/session";
-import { useAction } from "@/lib/use-action";
+import { type ActionResult, useAction } from "@/lib/use-action";
 
 export const loginSchema = z.object({
   email: z
@@ -52,6 +54,8 @@ export function LoginPage() {
   const search = useSearch({ from: "/public/login" });
   const action = useAction(login);
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+  const [mfa, setMfa] = useState<MfaPending | null>(null);
+  const [mfaExpired, setMfaExpired] = useState(false);
   const waitSeconds = useCountdown(blockedUntil);
   const {
     register,
@@ -64,12 +68,22 @@ export function LoginPage() {
     defaultValues: { email: "", password: "" },
   });
 
+  const enter = (me: Me) => {
+    adoptSession(queryClient, me);
+    router.history.push(safeRedirectPath(search.redirect) ?? "/");
+  };
+
   const onSubmit = async (values: LoginOutput) => {
     if (waitSeconds > 0) return;
+    setMfaExpired(false);
     const result = await action.run(values);
     if (result.ok) {
-      adoptSession(queryClient, result.data);
-      router.history.push(safeRedirectPath(search.redirect) ?? "/");
+      if ("mfa_required" in result.data) {
+        resetField("password");
+        setMfa(result.data);
+      } else {
+        enter(result.data);
+      }
       return;
     }
     if (!(result.error instanceof ApiError)) return;
@@ -84,6 +98,20 @@ export function LoginPage() {
 
   const code = action.error instanceof ApiError ? action.error.code : null;
 
+  if (mfa) {
+    return (
+      <SecondStep
+        key={mfa.mfa_token}
+        pending={mfa}
+        onDone={enter}
+        onRestart={(expired) => {
+          setMfa(null);
+          setMfaExpired(expired);
+        }}
+      />
+    );
+  }
+
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
@@ -95,6 +123,11 @@ export function LoginPage() {
       <CardContent>
         {search.reason === "expired" && !action.error ? (
           <Alert className="mb-4">{t("login.sessionExpired")}</Alert>
+        ) : null}
+        {mfaExpired ? (
+          <Alert tone="error" className="mb-4">
+            {t("mfa.expired")}
+          </Alert>
         ) : null}
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
           <Field label={t("login.email")} error={translateFieldError(t, errors.email?.message)}>
@@ -155,6 +188,67 @@ export function LoginPage() {
             {t("login.setupLink")}
           </Link>
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Second step: prove the second factor. The password is not kept. */
+function SecondStep({
+  pending,
+  onDone,
+  onRestart,
+}: {
+  pending: MfaPending;
+  onDone: (me: Me) => void;
+  onRestart: (expired: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const passkey = useAction(finishLoginWithPasskey);
+  const typed = useAction(finishLogin);
+  const [last, setLast] = useState<"passkey" | "typed">("typed");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+
+  const settle = (result: ActionResult<Me>) => {
+    if (result.ok) onDone(result.data);
+    else if (result.error instanceof ApiError && result.error.code === "MFA_EXPIRED") {
+      onRestart(true);
+    }
+  };
+  const provePasskey = async () => {
+    if (typed.pending) return;
+    setLast("passkey");
+    settle(await passkey.run(pending.mfa_token));
+  };
+  const proveTyped = async (factor: TypedFactor) => {
+    if (passkey.pending) return;
+    setLast("typed");
+    settle(await typed.run(pending.mfa_token, factor));
+  };
+
+  return (
+    <Card className="w-full max-w-sm">
+      <CardHeader>
+        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
+          {t("mfa.loginTitle")}
+        </h1>
+        <CardDescription>{t("mfa.loginDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <SecondFactorForm
+          methods={pending.methods}
+          pending={passkey.pending || typed.pending}
+          error={last === "passkey" ? passkey.error : typed.error}
+          submitLabel={t("login.submit")}
+          onPasskey={() => void provePasskey()}
+          onTyped={(factor) => void proveTyped(factor)}
+          footer={
+            <Button variant="outline" onClick={() => onRestart(false)}>
+              {t("mfa.back")}
+            </Button>
+          }
+        />
       </CardContent>
     </Card>
   );

@@ -104,6 +104,7 @@ describe("account controls", () => {
               slug: "globex",
               status: "active",
               role: "viewer",
+              require_2fa: false,
             },
             permissions: [],
           }),

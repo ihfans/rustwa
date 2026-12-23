@@ -42,6 +42,13 @@ export interface CreateApiKeyInput {
   expires_at?: string;
 }
 
+export interface SecuritySettings {
+  require_2fa: boolean;
+  idle_timeout_minutes: number | null;
+  max_session_hours: number | null;
+  ip_allowlist: string[];
+}
+
 export interface AuditEntry {
   id: string;
   actor_type: string;
@@ -60,6 +67,7 @@ export const tenantKeys = {
   users: (tenantId: string) => ["tenant", tenantId, "users"] as const,
   apiKeys: (tenantId: string) => ["tenant", tenantId, "api-keys"] as const,
   audit: (tenantId: string) => ["tenant", tenantId, "audit"] as const,
+  security: (tenantId: string) => ["tenant", tenantId, "security"] as const,
 };
 
 export function fetchMembers(cursor: string | null, signal?: AbortSignal): Promise<Page<Member>> {
@@ -102,4 +110,17 @@ export function fetchAuditLogs(
   signal?: AbortSignal,
 ): Promise<Page<AuditEntry>> {
   return fetchPage(withQuery("/v1/audit-logs", { cursor }), signal);
+}
+
+export async function fetchSecuritySettings(signal?: AbortSignal): Promise<SecuritySettings> {
+  const options = signal ? { signal } : {};
+  return (await apiRequest<SecuritySettings>("/v1/security/settings", options)).data;
+}
+
+export async function updateSecuritySettings(input: SecuritySettings): Promise<SecuritySettings> {
+  const res = await apiRequest<SecuritySettings>("/v1/security/settings", {
+    method: "PATCH",
+    body: input,
+  });
+  return res.data;
 }

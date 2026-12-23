@@ -1,4 +1,5 @@
 import { apiRequest, withQuery } from "./api";
+import type { MfaMethod, MfaPending } from "./mfa-api";
 import { fetchPage, type Page } from "./paging";
 
 export const TENANT_ROLES = [
@@ -13,11 +14,23 @@ export const TENANT_ROLES = [
 
 export interface Me {
   user: { id: string; email: string; name: string; locale: string; timezone: string };
-  tenant: { id: string; name: string; slug: string; status: string; role: string } | null;
+  tenant: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    role: string;
+    require_2fa: boolean;
+  } | null;
   tenants: { id: string; name: string; slug: string; role: string }[];
   platform_roles: string[];
   permissions: string[];
-  session: { id: string; expires_at: string; step_up_expires_at: string | null };
+  session: {
+    id: string;
+    expires_at: string;
+    step_up_expires_at: string | null;
+    mfa_method: MfaMethod | null;
+  };
 }
 
 export interface LoginSession {
@@ -49,8 +62,9 @@ export async function setupAdmin(input: SetupAdminInput): Promise<Me> {
   return res.data;
 }
 
-export async function login(input: { email: string; password: string }): Promise<Me> {
-  const res = await apiRequest<Me>("/v1/auth/login", {
+/** Signs in, or says that the second factor is still missing. */
+export async function login(input: { email: string; password: string }): Promise<Me | MfaPending> {
+  const res = await apiRequest<Me | MfaPending>("/v1/auth/login", {
     method: "POST",
     body: input,
     refreshOnExpiry: false,
@@ -66,14 +80,6 @@ export async function fetchMe(
   options: { signal?: AbortSignal; notifySessionLost?: boolean } = {},
 ): Promise<Me> {
   return (await apiRequest<Me>("/v1/auth/me", options)).data;
-}
-
-export async function stepUp(password: string): Promise<{ step_up_expires_at: string }> {
-  const res = await apiRequest<{ step_up_expires_at: string }>("/v1/auth/step-up", {
-    method: "POST",
-    body: { password },
-  });
-  return res.data;
 }
 
 export async function changePassword(input: {

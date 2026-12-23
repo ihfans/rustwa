@@ -57,6 +57,13 @@ export function DashboardLayout() {
           <Alert tone="error" className="mb-4">
             {t("tenant.suspendedNotice")}
           </Alert>
+        ) : me?.tenant?.require_2fa && !me.session.mfa_method ? (
+          <Alert tone="error" className="mb-4">
+            {t("mfa.workspaceNotice")}{" "}
+            <Link to="/settings" className="font-medium underline underline-offset-2">
+              {t("mfa.openSettings")}
+            </Link>
+          </Alert>
         ) : null
       }
       footerExtra={
