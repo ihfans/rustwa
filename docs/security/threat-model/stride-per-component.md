@@ -76,13 +76,13 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
 | T-AUTH-1 | S | Credential stuffing / brute force | T/T | Rate limit, penguncian bertahap per akun + jaringan (IPv6 /64) dan per jaringan, batas 200 percobaan/jam per akun, cek password bocor, bot protection (Cloud), 2FA. Risiko tersisa: penyerang dengan minimal 17 jaringan bisa menghabiskan batas per akun dan menahan login baru sampai jendela 1 jam berakhir; sesi yang sudah masuk tidak terganggu |
-| T-AUTH-2 | S | Phishing akun platform | S/K | Passkey/WebAuthn wajib untuk peran platform |
+| T-AUTH-2 | S | Phishing akun platform | S/K | Passkey/WebAuthn wajib untuk peran platform: semua `/admin/v1/*` menolak sesi yang tidak dibuktikan dengan passkey, TOTP dan recovery code tidak cukup, passkey terakhir tidak bisa dihapus, sesi berakhir 8 jam setelah login |
 | T-AUTH-3 | S | Pencurian/pemakaian ulang refresh token | S/T | Rotasi + reuse detection (cabut keluarga token), cookie httpOnly/Secure |
-| T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (hash), step-up, notifikasi |
+| T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (80 bit, hash, batas percobaan per akun), semua perubahan faktor butuh step-up dan masuk audit log, kode TOTP berlaku satu kali. Reset faktor hanya dari host server (`rustwa-server user reset-mfa`), diaudit, dan mengakhiri semua sesi. Notifikasi belum ada. Risiko tersisa: recovery code + password memberi akses seperti faktor kedua, kecuali ke panel admin sampai passkey baru didaftarkan |
 | T-AUTH-5 | R | Penyangkalan login | R/S | Audit login + perangkat/IP/ASN |
 | T-AUTH-6 | I | Hash password bocor | R/T | Argon2id parameter kuat, ditinjau tahunan |
 | T-AUTH-7 | E | Takeover instance baru oleh bot sebelum setup | T/K | **Token setup sekali pakai** (log, 1 jam), instance terkunci; tanpa akun default |
-| T-AUTH-8 | E | Sesi tidak dicabut setelah ganti password/2FA atau offboarding | S/T | Pencabutan otomatis, "keluar dari semua perangkat", SCIM deprovisioning ≤5 menit |
+| T-AUTH-8 | E | Sesi tidak dicabut setelah ganti password/2FA atau offboarding | S/T | Pencabutan otomatis saat password atau faktor kedua berubah, "keluar dari semua perangkat", SCIM deprovisioning ≤5 menit |
 
 ## 3. Tenancy & otorisasi
 

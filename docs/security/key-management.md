@@ -12,7 +12,7 @@ Satu file, `RUSTWA_MASTER_KEY_FILE` (base64 dari 32 byte), menjadi asal semua ku
 | Kunci checkpoint audit (HKDF) | HMAC checkpoint audit | Tidak, hanya ID-nya |
 | Kunci backup (SHA-256 berlabel) | Mengenkripsi file `.rwbk` | Tidak |
 
-DEK tersimpan di `encryption_keys` hanya dalam bentuk terbungkus.
+DEK tersimpan di `encryption_keys` hanya dalam bentuk terbungkus. DEK platform dibuat saat orang pertama menyiapkan aplikasi autentikator (TOTP); sejak itu kehilangan master key berarti semua orang harus menyiapkan ulang aplikasi autentikatornya.
 
 ## Mencadangkan master key
 

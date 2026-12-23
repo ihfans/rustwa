@@ -28,6 +28,17 @@ RUSTWA_DOMAIN=wa.example.com RUSTWA_PUBLIC_URL=https://wa.example.com ACME_EMAIL
 docker buildx build -f deploy/docker/Dockerfile --platform linux/amd64,linux/arm64 -t rustwa:dev .
 ```
 
+## Two-step sign-in
+
+- Passkeys need `RUSTWA_PUBLIC_URL` to be an `https://` address with a host name, or `http://localhost` for local use. An IP address does not work. Passkeys are bound to that host name: after changing it, people have to register new ones.
+- The Super Admin panel opens only for sessions signed in with a passkey, so an instance without a proper host name cannot use it.
+- Authenticator apps need the master key (`RUSTWA_MASTER_KEY_FILE`).
+- Someone lost every passkey and recovery code? Verify who they are, then run this on the server. It removes their second factors, ends all their sessions, and is written to the audit log:
+
+```sh
+rustwa-server user reset-mfa --email person@example.com
+```
+
 ## Database roles (PostgreSQL outside Compose)
 
 ```sh

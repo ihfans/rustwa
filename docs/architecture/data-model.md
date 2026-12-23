@@ -1,6 +1,6 @@
 # Model Data Awal (ERD) - RustWa
 
-> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`, tabel identitas Fase 2 di `20261224000001..6`.
+> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`, tabel identitas Fase 2 di `20261224000001..11` dan `20261224000020` (faktor kedua).
 
 ## Aturan umum (ADR-0003/0004/0006/0007)
 
@@ -70,15 +70,18 @@ erDiagram
 | `tenants` | - (akar tenant; RLS: tenant dan anggotanya hanya membaca, menulis hanya jalur platform) | `reseller_id` FK, `plan_id` FK, `slug`, `status` (active/suspended), `country`, `default_timezone`, `default_locale`, `quota_overrides` (jsonb, menang atas paket) | unique `slug` |
 | `plans` | - (platform; semua boleh membaca) | `code`, `quotas` (jsonb: nama kuota ke bilangan bulat, kosong/null = tanpa batas), `is_default` | unique `code`; satu paket default |
 | `users` | - (global; RLS: diri sendiri, sesama anggota tenant (baca), tenant yang punya API key buatan orang itu (baca), platform) | `email` (huruf kecil), `password_hash` # (Argon2id), `status`, `locale`, `timezone`, `last_login_at` | unique `email` |
-| `user_sessions` | - (milik user; `tenant_id` = tenant aktif, nullable) | `user_id`, `access_hash` #, `refresh_hash` #, `csrf_hash` #, `step_up_expires_at`, `device`, `ip`, `expires_at`, `absolute_expires_at`, `revoked_at`, `revoked_reason` | (`user_id`, `revoked_at`) |
+| `user_sessions` | - (milik user; `tenant_id` = tenant aktif, nullable) | `user_id`, `access_hash` #, `refresh_hash` #, `csrf_hash` #, `step_up_expires_at`, `mfa_method` (passkey/totp/recovery_code, null = password saja), `device`, `ip`, `expires_at`, `absolute_expires_at`, `revoked_at`, `revoked_reason` | (`user_id`, `revoked_at`) |
 | `user_session_rotated_tokens` | - (platform) | `token_hash` #, `session_id`, `successor_hash` #, `rotated_at` | PK `token_hash` - deteksi pemakaian ulang refresh token |
-| `login_throttles` | - (tanpa RLS; hanya hash) | `scope` (`login_client` = akun + jaringan, `login_account`, `login_ip`, `step_up`, `setup_ip`), `key_hash` #, `failures`, `window_started_at`, `locked_until` | PK (`scope`, `key_hash`) |
-| `passkeys` | - (per user) | `credential_id`, `public_key`, `sign_count`, `transports` | unique `credential_id` |
+| `login_throttles` | - (tanpa RLS; hanya hash) | `scope` (`login_client` = akun + jaringan, `login_account`, `login_ip`, `step_up`, `setup_ip`, `mfa`), `key_hash` #, `failures`, `window_started_at`, `locked_until` | PK (`scope`, `key_hash`) |
+| `passkeys` | - (per user; RLS: diri sendiri, platform) | `credential_id`, `credential` (jsonb: kunci publik, penghitung, flag; tanpa rahasia), `name`, `last_used_at` | unique `credential_id` |
+| `user_totp` | - (per user; RLS: diri sendiri, platform) | `secret_encrypted` 🔐, `confirmed_at` (null = belum aktif), `last_used_step` (kode berlaku satu kali) | PK `user_id` |
+| `user_recovery_codes` | - (per user; RLS: diri sendiri, platform) | `code_hash` # (80 bit acak), `used_at` | PK (`user_id`, `code_hash`) |
+| `auth_challenges` | - (per user; RLS: diri sendiri, platform) | `purpose` (login/step_up/passkey_registration), `token_hash` #, `session_id`, `state`, `expires_at` (10 menit, sekali pakai) | unique `token_hash`; unique (`session_id`, `purpose`) |
 | `tenant_memberships` | 🔒 | `tenant_id`, `user_id`, `role` | unique (`tenant_id`, `user_id`) |
 | `platform_memberships` | - (platform) | `user_id`, `role` | unique (`user_id`, `role`) |
 | `api_keys` | 🔒 | `key_hash` #, `key_prefix`, `permissions`, `allowed_ips`, `created_by` (key milik tenant dan tetap aktif setelah pembuatnya keluar), `expires_at`, `revoked_at` | unique `key_hash`; (`tenant_id`, `revoked_at`); (`tenant_id`, `created_by`) |
 | `encryption_keys` | 🔒\* (scope platform/tenant) | `purpose`, `kms_provider`, `kms_key_ref`, `wrapped_dek` 🔐 (dibungkus KEK), `version`, `algorithm`, `status` | (`tenant_id`, `purpose`, `status`) |
-| `security_settings` | 🔒 (PK = `tenant_id`) | `ip_allowlist`, `idle_timeout_minutes` (2FA/SSO wajib & ambang ekspor menyusul bersama fiturnya) | - |
+| `security_settings` | 🔒 (PK = `tenant_id`) | `ip_allowlist`, `idle_timeout_minutes`, `max_session_hours`, `require_2fa` (SSO wajib & ambang ekspor menyusul bersama fiturnya) | - |
 | `audit_checkpoints` | - (platform) | `partition`, `last_entry_id`, `chain_hash`, `signature` | - |
 | `approvals` | 🔒\* | `action`, `payload`, `requested_by`, `approved_by`, `status`, `expires_at` | (`tenant_id`, `status`) - 4-eyes |
 | `access_grants` | - (platform) | `user_id`, `role`, `reason`, `granted_by`, `expires_at`, `revoked_at` | JIT & break-glass |
@@ -92,6 +95,9 @@ erDiagram
   USERS ||--o{ PLATFORM_MEMBERSHIPS : peran_platform
   USERS ||--o{ USER_SESSIONS : login
   USERS ||--o{ PASSKEYS : punya
+  USERS ||--o| USER_TOTP : punya
+  USERS ||--o{ USER_RECOVERY_CODES : punya
+  USERS ||--o{ AUTH_CHALLENGES : menunggu
   USERS ||--o{ ACCESS_GRANTS : elevasi_JIT
   TENANTS ||--o{ API_KEYS : punya
   TENANTS ||--o{ ENCRYPTION_KEYS : DEK
@@ -114,7 +120,6 @@ erDiagram
     uuid id PK
     text email UK
     text password_hash "hash"
-    bytea totp_secret_encrypted "enc"
     text status
   }
   TENANT_MEMBERSHIPS {
@@ -341,7 +346,7 @@ erDiagram
 
 | Tabel.kolom | Perlakuan |
 | --- | --- |
-| `users.totp_secret_encrypted` | 🔐 DEK platform |
+| `user_totp.secret_encrypted` | 🔐 DEK platform |
 | `provider_accounts.encrypted_credentials` | 🔐 DEK tenant - tidak bisa diekspor |
 | `sessions.encrypted_session_reference`, `provider_web_store.value` | 🔐 DEK tenant - tidak bisa diekspor, dekripsi hanya di worker pemegang lease |
 | `webhooks.encrypted_secret` | 🔐 DEK tenant |

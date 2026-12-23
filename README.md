@@ -44,8 +44,10 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Ops | Docker image, Docker Compose, CI quality & security gates | ✅ |
 | Identity | Accounts, sessions, API keys, roles & permissions, tenant isolation with PostgreSQL Row-Level Security | ✅ |
 | Identity | Tamper-evident audit log (`rustwa-server audit verify`) | ✅ |
-| Identity | Passkeys, TOTP, email invitations, password reset | 🗓 |
-| Security | Envelope encryption for credentials and session keys (library ready, not used by a feature yet) | 🚧 |
+| Identity | Passkeys (required for platform admins), authenticator apps (TOTP), recovery codes | ✅ |
+| Identity | Workspace security policy: require two-step sign-in, idle timeout, session length, IP allowlist | ✅ |
+| Identity | Email invitations, password reset, sign-in notifications | 🗓 |
+| Security | Envelope encryption for credentials and session keys (used for authenticator app secrets so far) | 🚧 |
 | Messaging | Provider abstraction + sandbox provider for testing | 🗓 |
 | Messaging | Send/receive messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
 | Providers | Official WhatsApp Cloud API (Meta WhatsApp Business Platform) | 🗓 |
@@ -61,7 +63,7 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 - **Self-host your data.** Your contacts, conversations and session keys stay on infrastructure you control. One lightweight Rust binary plus PostgreSQL - no extra services required.
 - **Multi-tenant for agencies.** Serve many clients from one installation with tenant isolation enforced both in the application and by PostgreSQL Row-Level Security.
 - **API first.** The dashboard is just another API client; anything you can click you can automate.
-- **Secure by default.** No default accounts, one-time setup token, localhost-only binding by default, encrypted credentials, tamper-evident audit log (planned) and a published [threat model](docs/security/threat-model/README.md).
+- **Secure by default.** No default accounts, one-time setup token, localhost-only binding by default, encrypted credentials, tamper-evident audit log and a published [threat model](docs/security/threat-model/README.md).
 - **Official and unofficial, clearly separated.** Use the official Cloud API for production; the unofficial Web provider is opt-in and comes with explicit risk warnings.
 
 ## Quickstart
@@ -83,7 +85,7 @@ pnpm -C web install
 pnpm -C web dev
 ```
 
-Open **http://127.0.0.1:8080**. On first start the instance is **locked** and a one-time **setup token** (valid for 1 hour) is printed to the server log - paste it into the dashboard to finish setup. The server binds to `127.0.0.1` by default.
+Open **http://localhost:8080** (passkeys do not work on a bare IP address). On first start the instance is **locked** and a one-time **setup token** (valid for 1 hour) is printed to the server log - paste it into the dashboard to finish setup. The server binds to `127.0.0.1` by default.
 
 ### Docker Compose
 
@@ -171,9 +173,9 @@ Third-party notices: [NOTICE](NOTICE).
 - **Multi-tenant** - satu instalasi untuk banyak klien, data tiap klien terisolasi.
 - **Self-host** - data tetap di server Anda sendiri.
 
-**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, API key, peran, isolasi tenant, dan audit log sudah ada; fitur lain masih direncanakan.
+**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, passkey, autentikator (TOTP), API key, peran, isolasi tenant, dan audit log sudah ada; fitur lain masih direncanakan.
 
-**Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://127.0.0.1:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
+**Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://localhost:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
 
 **Penting:** RustWa tidak berafiliasi dengan dan tidak didukung oleh WhatsApp/Meta. Provider WhatsApp Web bersifat **tidak resmi** dan berisiko **akun/nomor diblokir**; untuk produksi dan volume besar gunakan Cloud API resmi. RustWa **tidak** menjual fitur "anti-banned".
 
