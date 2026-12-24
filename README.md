@@ -47,13 +47,16 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Identity | Passkeys (required for platform admins), authenticator apps (TOTP), recovery codes | ✅ |
 | Identity | Workspace security policy: require two-step sign-in, idle timeout, session length, IP allowlist | ✅ |
 | Identity | Email invitations, password reset, notices for new sign-ins and security changes | ✅ |
-| Identity | Per-tenant quotas (members, API keys and WhatsApp sessions so far; message quotas are planned) | 🚧 |
+| Identity | Per-tenant quotas (members, API keys, WhatsApp sessions and webhooks so far; message quotas are planned) | 🚧 |
 | Security | Envelope encryption for authenticator secrets, session keys and pairing data | ✅ |
 | Security | Master key rotation without downtime (`rustwa-server keys rewrap`) | ✅ |
 | Messaging | Provider abstraction, capability model and sandbox provider | ✅ |
-| Messaging | WhatsApp sessions over the REST API: QR and code pairing, automatic reconnect, crash-safe takeover between workers (sandbox provider only so far; dashboard page follows) | 🚧 |
+| Messaging | WhatsApp sessions over the REST API: QR and code pairing, automatic reconnect, crash-safe takeover between workers and a dashboard page with live status (sandbox provider only so far) | 🚧 |
 | Messaging | Send and receive messages over the REST API: priorities, bulk requests, `Idempotency-Key`, delivery status, conversations (no media yet, sandbox provider only so far) | 🚧 |
-| Messaging | Media messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
+| Messaging | Real-time events over SSE with replay after a reconnect | ✅ |
+| Messaging | [Signed webhooks](docs/webhooks.md): retries, delivery history, secret rotation, SSRF protection | ✅ |
+| Core | API rate limits per address, person, API key, workspace and WhatsApp session | ✅ |
+| Messaging | Media messages, alerts for disconnected sessions | 🗓 |
 | Providers | Official WhatsApp Cloud API (Meta WhatsApp Business Platform) | 🗓 |
 | Providers | WhatsApp Web multi-device (unofficial, isolated behind a feature flag) | 🗓 |
 | CRM | Contacts, custom fields, tags, segments, import/export, consent & opt-out | 🗓 |
@@ -114,6 +117,7 @@ RustWa is a **modular monolith**: a Cargo workspace of focused crates compiled i
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Data model](docs/architecture/data-model.md)
+- [Webhooks: delivery rules and how to verify signatures](docs/webhooks.md)
 - [Architecture Decision Records (ADRs)](docs/adr/README.md)
 - [Threat model](docs/security/threat-model/README.md)
 
@@ -178,7 +182,7 @@ Third-party notices: [NOTICE](NOTICE).
 - **Multi-tenant** - satu instalasi untuk banyak klien, data tiap klien terisolasi.
 - **Self-host** - data tetap di server Anda sendiri.
 
-**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, passkey, autentikator (TOTP), undangan email, reset kata sandi, API key, peran, isolasi tenant, dan audit log sudah ada. Sesi WhatsApp serta kirim dan terima pesan sudah tersedia lewat REST API, tetapi baru dengan provider sandbox (simulasi, tidak mengirim ke WhatsApp); fitur lain masih direncanakan.
+**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, passkey, autentikator (TOTP), undangan email, reset kata sandi, API key, peran, isolasi tenant, dan audit log sudah ada. Sesi WhatsApp (termasuk halaman dashboard dengan QR dan status langsung) serta kirim dan terima pesan sudah tersedia, tetapi baru dengan provider sandbox (simulasi, tidak mengirim ke WhatsApp). Event real-time (SSE), [webhook bertanda tangan](docs/webhooks.md), dan batas laju API juga sudah ada; fitur lain masih direncanakan.
 
 **Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://localhost:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
 

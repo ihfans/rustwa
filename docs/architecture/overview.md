@@ -124,7 +124,7 @@ sequenceDiagram
   E->>E: kirim webhook (HMAC-SHA256, SSRF guard, retry 8×)
 ```
 
-Status pesan yang disimpan: `QUEUED → PROCESSING → ACCEPTED → SENT → DELIVERED → READ`, atau `FAILED` (dengan `error_code`), atau `UNKNOWN`. Pesan masuk selalu `RECEIVED`. SSE dan webhook belum ada; event sudah disimpan.
+Status pesan yang disimpan: `QUEUED → PROCESSING → ACCEPTED → SENT → DELIVERED → READ`, atau `FAILED` (dengan `error_code`), atau `UNKNOWN`. Pesan masuk selalu `RECEIVED`. Event dibaca lewat SSE dan webhook (lihat di bawah).
 
 Aturan pengiriman:
 
@@ -135,6 +135,17 @@ Aturan pengiriman:
 - **Kedaluwarsa**: pesan yang masih antre setelah `ttl_seconds` (bawaan 24 jam) menjadi `FAILED` dengan `MESSAGE_EXPIRED`.
 - **`Idempotency-Key`** berlaku 24 jam per tenant dan mengembalikan jawaban pertama (`meta.idempotent_replay`). Kunci yang sama dengan permintaan berbeda ditolak `409`. Permintaan yang gagal tidak diingat.
 - **Event hanya berisi ID dan kode**, tidak pernah isi pesan atau nomor. Langkah yang dilompati provider tetap menghasilkan event, masing-masing sekali.
+
+## Event ke luar: SSE dan webhook
+
+- **Amplop yang sama** di kedua jalur (`id`, `type`, `version`, `tenant_id`, `session_id`, `occurred_at`, `data`). Pengiriman minimal sekali, jadi konsumen membuang ulangan memakai `id`.
+- **SSE** (`/v1/events`, `/v1/sessions/{id}/events`): antar sesi, nomor event bisa terlihat tidak berurutan. Stream karena itu hanya membagikan posisi yang di bawahnya tidak ada lagi transaksi berjalan. Satu koneksi `LISTEN` per proses API melayani semua stream. Akses diperiksa ulang tiap 30 detik. Posisi yang sudah melewati retensi menghasilkan `stream.gap`.
+- **Webhook**: worker menyebar event ke `webhook_deliveries` satu kali, lalu mengirim dengan lease dan tanpa transaksi database terbuka selama HTTP. Isi pesan dibaca saat mengirim, tidak disalin. Paling banyak 8 percobaan; endpoint yang hanya gagal selama 24 jam dimatikan. Panduan penerima: [webhooks.md](../webhooks.md).
+- **Retensi** 7 hari (`RUSTWA_EVENTS_RETENTION_DAYS`). Event yang belum disebar atau masih punya pengiriman tertunda tidak dihapus.
+
+## Batas laju API
+
+Dicek di penjaga akses yang dilewati setiap route: per alamat IP sebelum autentikasi, lalu per pengguna atau API key, tenant, dan instance; pesan dihitung per sesi WhatsApp. Semua API key satu tenant bersama-sama mendapat 80% jatah tenant supaya dashboard tetap jalan. Penghitung ada di memori, jadi batas efektif = nilai x jumlah proses API. Ini melindungi server, bukan nomor WhatsApp.
 
 ## Alur pesan masuk
 

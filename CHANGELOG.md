@@ -32,14 +32,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Provider abstraction (`rustwa-provider`): capability model, registry, error classes that separate "failed" from "unknown", a contract test suite and a sandbox provider. Storage for provider accounts and WhatsApp sessions with encrypted credentials (`rustwa-session`).
 - WhatsApp sessions: `/v1/sessions` to create, list, rename and delete, and `connect`, `disconnect` (optionally unlinking the phone), `restart`, `status`, `qr` and `pairing-code` for each session. Works with API keys. Only the sandbox provider is available so far.
 - Session supervisor in the worker: database leases with fencing, reconnect with backoff, takeover of sessions from a worker that disappeared, and a clean handover on shutdown. `RUSTWA_WORKER_MAX_SESSIONS` limits the sessions per worker.
-- Durable `events` log. Every change of a session status is recorded in the same transaction. There is no endpoint to read it yet.
+- Durable `events` log. Every change of a session status is recorded in the same transaction. Events are kept for 7 days (`RUSTWA_EVENTS_RETENTION_DAYS`).
 - Sending messages: `POST /v1/sessions/{id}/messages` and `/messages/bulk` (up to 100, all or nothing) with priorities, an expiry time, replies and reactions. `GET /v1/messages`, `GET /v1/messages/{id}` with every attempt, and `POST /v1/messages/{id}/retry`. Text, location, contact, buttons, templates and reactions; media follows. Only the sandbox provider is available so far.
 - `Idempotency-Key` header for sending: repeating a request within 24 hours returns the first answer instead of sending again.
 - Message status `UNKNOWN` when nobody can tell whether a message left, for example after a crash. Such a message is never sent again automatically; a retry needs `accept_duplicate`.
 - Received messages and delivery reports are stored. `GET /v1/conversations`, `GET /v1/conversations/{id}` and `GET /v1/conversations/{id}/messages`.
 - Error code `MESSAGE_EXPIRED`, and `message.*` entries in the event log. They hold IDs only, never contents or phone numbers.
-- Tenant quota `max_sessions`.
+- Live events over SSE: `GET /v1/events` for the whole workspace and `GET /v1/sessions/{id}/events`. A reconnect with `Last-Event-ID` continues where the stream ended. Delivery is at least once: use the `id` of the event to ignore repetitions. `message.*` events need `message.read`.
+- Webhooks: `/v1/webhooks` to register HTTPS endpoints for chosen events, with HMAC-SHA256 signatures, secret rotation with an overlap, a test request, the list of deliveries and manual retry. Failed deliveries are repeated up to 8 times over about 9 hours; an endpoint that only fails for 24 hours is disabled. Only public addresses are reached unless `RUSTWA_WEBHOOK_ALLOWED_PRIVATE_NETWORKS` allows more.
+- Rate limits for the API per client address, person, API key, workspace and instance, and for queued messages per WhatsApp session (`RUSTWA_RATE_LIMIT_*`). Answers carry `RateLimit-*` headers, and 429 answers `Retry-After`. The counters are kept per API process.
+- `GET /v1/providers` lists the providers of the instance and what they can do.
+- Dashboard: manage WhatsApp sessions with live status, link a phone by QR code or pairing code, and send a test message. Manage webhooks, their signing secrets and deliveries.
+- Tenant quotas `max_sessions` and `max_webhooks`.
 - `RUSTWA_PROVIDER_SANDBOX_ENABLED`: the sandbox is on by default, except in production.
+
+### Fixed
+
+- An open dashboard page no longer keeps a login alive that nobody uses: the idle timeout of the workspace counts from the last interaction.
+- `GET /v1/ready` checks the database at most once per second, however often it is asked.
+- A delivery report that arrived before the provider had answered the send could be lost when the worker stopped at that moment. Both are now stored together.
 
 ### Changed
 
