@@ -24,9 +24,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Email notices for sign-ins from a new device or network, and for password and second factor changes.
 - Dashboard pages for sign-in, setup, members, API keys, active sessions, password change, audit log and admin tenants.
 - `RUSTWA_TRUSTED_PROXIES` for the real client address behind a reverse proxy.
+- Tenant quotas for platform admins: `GET` and `PATCH /admin/v1/tenants/{id}/quotas` show plan limits, overrides and use, and set or remove an override with a recorded reason.
+- `GET /admin/v1/users`, `GET /admin/v1/audit-logs` and `POST /admin/v1/audit-logs/verify`, with pages in the Super Admin console. New permission `platform.user.read`.
+- `RUSTWA_ADMIN_BIND` and `RUSTWA_ADMIN_URL`: serve `/admin/v1` and `/metrics` on a separate listener only.
+- Master key rotation without downtime: `RUSTWA_SECONDARY_MASTER_KEY_FILE`, `rustwa-server keys status` and `rustwa-server keys rewrap`. Steps are in `docs/security/key-management.md`.
+- The worker signs the end of each audit log on a schedule (`RUSTWA_AUDIT_CHECKPOINT_INTERVAL_SECS`, hourly by default).
+- Provider abstraction (`rustwa-provider`): capability model, registry, error classes that separate "failed" from "unknown", a contract test suite and a sandbox provider. Storage for provider accounts and WhatsApp sessions with encrypted credentials (`rustwa-session`). Neither has API endpoints yet.
 
 ### Changed
 
+- The server refuses to start when the loaded master keys cannot open every stored encryption key. `RUSTWA_ALLOW_UNREADABLE_KEYS=true` overrides this when a key is lost for good.
+- `rustwa-server backup` refuses database roles that are subject to row-level security. Use `rustwa_backup`.
+- Connections that do not send complete request headers within 75 seconds are closed.
+- `/metrics` answers with a JSON 404 when metrics are disabled, no longer with the dashboard page.
 - In production the server refuses to start when its database role is a superuser or has `BYPASSRLS`, because such a role ignores tenant isolation. Use `rustwa_app` from `deploy/postgres/roles.sql`.
 - `/admin/v1/*` only accepts sessions signed in with a passkey (`PASSKEY_REQUIRED`), and sessions of platform staff end 8 hours after sign-in.
 - `POST /v1/auth/login` answers `mfa_required` with a short-lived token when the account has a second factor. Finish with `POST /v1/auth/login/mfa`.

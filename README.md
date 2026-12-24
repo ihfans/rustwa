@@ -43,18 +43,21 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Core | Internationalization: English & Bahasa Indonesia | ✅ |
 | Ops | Docker image, Docker Compose, CI quality & security gates | ✅ |
 | Identity | Accounts, sessions, API keys, roles & permissions, tenant isolation with PostgreSQL Row-Level Security | ✅ |
-| Identity | Tamper-evident audit log (`rustwa-server audit verify`) | ✅ |
+| Identity | Tamper-evident audit log with scheduled signed checkpoints, verified from the CLI or the admin console | ✅ |
 | Identity | Passkeys (required for platform admins), authenticator apps (TOTP), recovery codes | ✅ |
 | Identity | Workspace security policy: require two-step sign-in, idle timeout, session length, IP allowlist | ✅ |
 | Identity | Email invitations, password reset, notices for new sign-ins and security changes | ✅ |
-| Security | Envelope encryption for credentials and session keys (used for authenticator app secrets so far) | 🚧 |
-| Messaging | Provider abstraction + sandbox provider for testing | 🗓 |
+| Identity | Per-tenant quotas (members and API keys so far; messaging quotas follow with messaging) | 🚧 |
+| Security | Envelope encryption for authenticator secrets (in use), provider credentials and session keys (storage ready, used once messaging lands) | 🚧 |
+| Security | Master key rotation without downtime (`rustwa-server keys rewrap`) | ✅ |
+| Messaging | Provider abstraction, capability model and sandbox provider (library level; API and dashboard follow with messaging) | ✅ |
 | Messaging | Send/receive messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
 | Providers | Official WhatsApp Cloud API (Meta WhatsApp Business Platform) | 🗓 |
 | Providers | WhatsApp Web multi-device (unofficial, isolated behind a feature flag) | 🗓 |
 | CRM | Contacts, custom fields, tags, segments, import/export, consent & opt-out | 🗓 |
 | Campaigns | Opt-in broadcast campaigns, templates, scheduled & recurring messages, auto-reply | 🗓 |
-| Platform | Super Admin console (tenant list, suspend and reactivate are done; the rest is planned) | 🚧 |
+| Platform | Super Admin console: tenants, suspend and reactivate, quotas, users, audit log (sessions, campaigns and system health are planned) | 🚧 |
+| Platform | Optional separate listener for the admin console and metrics (`RUSTWA_ADMIN_BIND`) | ✅ |
 | Platform | Abuse monitoring, optional cloud/billing mode | 🗓 |
 
 ## Why RustWa
@@ -119,7 +122,7 @@ RustWa is a **modular monolith**: a Cargo workspace of focused crates compiled i
 | 0 | Research & architecture (ADRs, threat model, data model) | 🚧 |
 | 1 | Core foundation (server, config, PostgreSQL + migrations, job queue, dashboard shell, i18n, Docker, CI) | ✅ |
 | 2 | Identity & multi-tenancy (auth, passkeys, API keys, RBAC, RLS, audit log, encryption) | 🚧 |
-| 3 | Provider abstraction + sandbox provider | 🗓 |
+| 3 | Provider abstraction + sandbox provider | ✅ |
 | 4 | Messages, events & webhooks | 🗓 |
 | 5 | Unofficial WhatsApp Web provider (isolated, feature-flagged) | 🗓 |
 | 6 | Contacts, campaigns & history → **MVP** | 🗓 |
