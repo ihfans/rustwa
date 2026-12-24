@@ -55,6 +55,13 @@ async fn a_session_from_creation_to_deletion() {
     let mut viewer = f.login("viewer@example.com").await;
     let (stop, supervisor) = supervise(&f);
 
+    let providers = viewer.get("/v1/providers").await.ok();
+    assert_eq!(providers.as_array().unwrap().len(), 1);
+    assert_eq!(providers[0]["provider_type"], "sandbox");
+    assert_eq!(providers[0]["simulated"], true);
+    let can = providers[0]["capabilities"].as_array().unwrap();
+    assert!(can.contains(&json!("send_text")));
+
     let created = create(&mut c, " Shop ").await;
     assert_eq!(created["name"], "Shop");
     assert_eq!(created["status"], "CREATED");

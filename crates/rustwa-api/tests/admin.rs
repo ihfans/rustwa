@@ -44,7 +44,7 @@ async fn quota_overrides_are_enforced_and_audited() {
 
     let before = admin.get(&uri).await.ok();
     assert_eq!(before["plan"]["code"], "self-hosted");
-    assert_eq!(before["quotas"].as_array().unwrap().len(), 3);
+    assert_eq!(before["quotas"].as_array().unwrap().len(), 4);
     let unlimited = json!({"key": "max_api_keys", "plan_limit": null, "overridden": false,
         "override_limit": null, "effective_limit": null, "used": 2});
     assert_eq!(quota(&before, "max_api_keys"), &unlimited);

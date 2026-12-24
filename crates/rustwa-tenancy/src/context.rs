@@ -55,6 +55,29 @@ impl TenantContext {
         Ok(tenant_id.map(Self::trusted))
     }
 
+    /// Tenant of a webhook delivery, for the worker that claimed it. `None` when the claim is not
+    /// (or no longer) the one described, or when the delivery must not be sent any more because
+    /// the webhook was disabled or the tenant suspended.
+    pub async fn for_webhook_delivery(
+        tx: &mut PlatformTx,
+        delivery_id: Uuid,
+        lease_id: Uuid,
+    ) -> Result<Option<Self>, Error> {
+        let tenant_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT d.tenant_id FROM webhook_deliveries d
+             JOIN webhooks w ON w.tenant_id = d.tenant_id AND w.id = d.webhook_id
+             JOIN tenants t ON t.id = d.tenant_id
+             WHERE d.id = $1 AND d.lease_id = $2 AND d.next_attempt_at > now()
+               AND w.enabled AND t.status = 'active'",
+        )
+        .bind(delivery_id)
+        .bind(lease_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_err)?;
+        Ok(tenant_id.map(Self::trusted))
+    }
+
     /// Tenants and sessions with messages that expired in the queue, for the worker that ends
     /// them. At most `limit`.
     pub async fn for_expired_messages(

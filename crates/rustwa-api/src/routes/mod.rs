@@ -5,6 +5,7 @@ pub mod api_keys;
 pub mod audit;
 pub mod auth;
 pub mod conversations;
+pub mod events;
 pub mod invitations;
 pub mod messages;
 pub mod mfa;
@@ -13,6 +14,7 @@ pub mod sessions;
 pub mod setup;
 pub mod system;
 pub mod users;
+pub mod webhooks;
 
 use rustwa_core::ErrorCode;
 
@@ -39,6 +41,8 @@ pub fn public(state: &AppState) -> ApiRoutes {
         .merge(sessions::routes(state))
         .merge(messages::routes(state))
         .merge(conversations::routes(state))
+        .merge(events::routes(state))
+        .merge(webhooks::routes(state))
         .merge(audit::routes(state))
 }
 

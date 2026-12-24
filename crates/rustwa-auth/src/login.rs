@@ -84,7 +84,7 @@ async fn complete_login(
     let tenant_id = pick_tenant(tx, user_id).await?;
     let familiar = sessions::is_familiar(tx, user_id, meta).await?;
     let tokens = sessions::issue(tx, user_id, tenant_id, method, meta).await?;
-    let session = sessions::load(tx, tokens.session_id)
+    let session = sessions::load(tx, tokens.session_id, sessions::Presence::Active)
         .await?
         .ok_or(ErrorCode::InvalidCredentials)?;
     if !familiar {

@@ -230,6 +230,23 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Message, Error> {
     row.ok_or(ErrorCode::NotFound)?.try_into()
 }
 
+/// Those of the given messages that exist, in no particular order.
+pub(crate) async fn get_many(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Message>, Error> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tenant_id = tx.tenant_id();
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SELECT} WHERE m.tenant_id = $1 AND m.id = ANY($2)"
+    )))
+    .bind(tenant_id)
+    .bind(ids)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db_err)?;
+    rows.into_iter().map(Message::try_from).collect()
+}
+
 /// What [`list`] returns. `None` = any.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Filter {

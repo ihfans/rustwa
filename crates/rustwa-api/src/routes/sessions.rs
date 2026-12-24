@@ -37,6 +37,7 @@ pub fn routes(state: &AppState) -> ApiRoutes {
     let connect_rule = Access::Tenant(Permission::SessionConnect);
     let delete_rule = Access::Tenant(Permission::SessionDelete).with_step_up();
     ApiRoutes::new(state.clone())
+        .route(Method::GET, "/v1/providers", read, list_providers)
         .route(Method::GET, "/v1/sessions", read, list)
         .route(Method::POST, "/v1/sessions", create_rule, create)
         .route(Method::GET, "/v1/sessions/{id}", read, get)
@@ -237,6 +238,40 @@ async fn record(
     }
     audit::insert(&mut **tx, &entry).await?;
     Ok(())
+}
+
+/// A provider that sessions can be created with.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProviderInfo {
+    /// `cloud_official` | `web_unofficial` | `sandbox`
+    pub provider_type: String,
+    /// Nothing is really sent or received.
+    pub simulated: bool,
+    /// What its sessions can do, e.g. `send_text`.
+    #[schema(value_type = Vec<String>)]
+    pub capabilities: CapabilitySet,
+}
+
+/// Providers installed on this instance. One of them can still be switched off for a while, which
+/// shows when a session is created or connected.
+#[utoipa::path(
+    get, path = "/v1/providers", tag = "sessions", security(("session" = []), ("api_key" = [])),
+    responses(
+        (status = 200, description = "Providers", body = ApiResponse<Vec<ProviderInfo>>),
+        (status = 403, description = "FORBIDDEN / TENANT_SUSPENDED", body = ErrorEnvelope)
+    )
+)]
+pub async fn list_providers(
+    State(state): State<AppState>,
+) -> Result<ApiResponse<Vec<ProviderInfo>>, ApiError> {
+    let providers = state.providers().types().map(|provider| {
+        Ok(ProviderInfo {
+            provider_type: provider.as_str().to_owned(),
+            simulated: provider.is_simulated(),
+            capabilities: capabilities(&state, provider)?,
+        })
+    });
+    Ok(ApiResponse::ok(providers.collect::<Result<_, ApiError>>()?))
 }
 
 /// Sessions, newest first.

@@ -8,6 +8,7 @@ use rustwa_core::{Error, IdPrefix};
 use rustwa_messaging::Content;
 use rustwa_messaging::idempotency::{self, Begin};
 use rustwa_messaging::messages::{self, Direction, Filter, MessageStatus, NewMessage, Target};
+pub use rustwa_messaging::view::{Message, MessageError};
 use rustwa_provider::CapabilitySet;
 use rustwa_session::sessions;
 use rustwa_tenancy::{Permission, TenantTx, tenant_tx};
@@ -17,7 +18,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::access::{Access, ApiRoutes, TenantAuth, display_id};
+use crate::access::{Access, ApiRoutes, TenantAuth};
 use crate::error::ErrorEnvelope;
 use crate::extract::{ApiJson, Paging, invalid_field, paged, parse_id};
 use crate::routes::sessions::capabilities;
@@ -42,94 +43,6 @@ pub fn routes(state: &AppState) -> ApiRoutes {
         .route(Method::GET, "/v1/messages", read, list)
         .route(Method::GET, "/v1/messages/{id}", read, get)
         .route(Method::POST, "/v1/messages/{id}/retry", write, retry)
-}
-
-#[derive(Serialize, ToSchema)]
-pub struct Message {
-    #[schema(example = "msg_01JFZ8Y3W1N4V9Q2K7T5M6R0AB")]
-    pub id: String,
-    pub session_id: String,
-    pub conversation_id: String,
-    /// `outbound` | `inbound`
-    pub direction: String,
-    /// Recipient of an outbound message. `null` for groups.
-    pub to: Option<String>,
-    /// Sender of an inbound message.
-    pub from: Option<String>,
-    /// Name chosen by the sender. Untrusted, like all inbound content.
-    pub sender_name: Option<String>,
-    /// Object with a `type`: the types that can be sent, and `unsupported` for received content
-    /// that this version cannot represent.
-    #[schema(value_type = Object)]
-    pub content: Value,
-    /// Message being answered.
-    pub reply_to: Option<String>,
-    /// `QUEUED`, `PROCESSING`, `ACCEPTED`, `SENT`, `DELIVERED`, `READ`, `FAILED`, `UNKNOWN` (it
-    /// may have been sent), or `RECEIVED` for inbound messages
-    pub status: String,
-    /// Why it failed, or why the last attempt did not work.
-    pub error: Option<MessageError>,
-    /// `transactional` | `normal` | `bulk`
-    pub priority: String,
-    pub attempt_count: i32,
-    /// Next attempt of a queued message.
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub next_attempt_at: Option<OffsetDateTime>,
-    /// A message still queued by then fails with `MESSAGE_EXPIRED`.
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub expires_at: Option<OffsetDateTime>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub sent_at: Option<OffsetDateTime>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub delivered_at: Option<OffsetDateTime>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub read_at: Option<OffsetDateTime>,
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct MessageError {
-    #[schema(example = "RECIPIENT_UNREACHABLE")]
-    pub code: String,
-    pub reason: Option<String>,
-}
-
-impl From<messages::Message> for Message {
-    fn from(m: messages::Message) -> Self {
-        let counterpart = m.counterpart.map(|p| p.as_str().to_owned());
-        let (to, from) = match m.direction {
-            Direction::Outbound => (counterpart, None),
-            Direction::Inbound => (None, counterpart),
-        };
-        Self {
-            id: display_id(IdPrefix::Message, m.id),
-            session_id: display_id(IdPrefix::Session, m.session_id),
-            conversation_id: display_id(IdPrefix::Conversation, m.conversation_id),
-            direction: m.direction.as_str().to_owned(),
-            to,
-            from,
-            sender_name: m.sender_name.map(|n| n.into_inner()),
-            content: m.content.into_inner(),
-            reply_to: m.reply_to.map(|id| display_id(IdPrefix::Message, id)),
-            status: m.status.as_str().to_owned(),
-            error: m.error.map(|e| MessageError {
-                code: e.code,
-                reason: e.reason,
-            }),
-            priority: m.priority.as_str().to_owned(),
-            attempt_count: m.attempt_count,
-            next_attempt_at: m.next_attempt_at,
-            expires_at: m.expires_at,
-            created_at: m.created_at,
-            updated_at: m.updated_at,
-            sent_at: m.sent_at,
-            delivered_at: m.delivered_at,
-            read_at: m.read_at,
-        }
-    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -259,6 +172,25 @@ async fn submit(
         }
     }
     let offered = open_outbox(state, &mut tx, session_id).await?;
+    // Here the session is known to be the caller's, and an answer to a repeated request costs
+    // nothing. Whatever fails below gives the allowance back.
+    let transactional = request
+        .messages
+        .iter()
+        .filter(|m| m.priority.map_or(default, Into::into) == messages::Priority::Transactional)
+        .count();
+    let other = request.messages.len() - transactional;
+    if let Some(limit) = state.rate_limits().batch_exceeds(transactional, other) {
+        // Waiting would not help, so this is not RATE_LIMITED.
+        return Err(Error::validation(json!({
+            "messages": "exceeds_session_limit",
+            "limit": limit,
+        }))
+        .into());
+    }
+    let charge = state
+        .rate_limits()
+        .check_messages(session_id, transactional, other)?;
     let single = request.messages.len() == 1;
     let mut answer = Vec::with_capacity(request.messages.len());
     for (index, message) in request.messages.into_iter().enumerate() {
@@ -275,6 +207,8 @@ async fn submit(
     if let Some(key) = key {
         idempotency::complete(&mut tx, key, &json!(answer)).await?;
     }
+    // First: if the answer to the commit is lost, the messages may be stored all the same.
+    charge.keep();
     tx.commit().await?;
     Ok((answer, false))
 }
@@ -305,7 +239,8 @@ fn at_index(ApiError(err): ApiError, index: usize) -> ApiError {
         (status = 403, description = "PROVIDER_DISABLED", body = ErrorEnvelope),
         (status = 404, description = "NOT_FOUND", body = ErrorEnvelope),
         (status = 409, description = "SESSION_NOT_CONNECTED: connect the session first. CONFLICT: `details.reason` is `idempotency_key_reused` when the key was used for another request", body = ErrorEnvelope),
-        (status = 422, description = "VALIDATION_ERROR / CAPABILITY_NOT_SUPPORTED", body = ErrorEnvelope)
+        (status = 422, description = "VALIDATION_ERROR / CAPABILITY_NOT_SUPPORTED", body = ErrorEnvelope),
+        (status = 429, description = "RATE_LIMITED, see Retry-After. `details.scope` is `session` when the message limit of the session is used up", body = ErrorEnvelope)
     )
 )]
 pub async fn send(
@@ -348,7 +283,8 @@ fn accepted(data: Value, replay: bool) -> ApiResponse<Value> {
         (status = 403, description = "PROVIDER_DISABLED", body = ErrorEnvelope),
         (status = 404, description = "NOT_FOUND", body = ErrorEnvelope),
         (status = 409, description = "SESSION_NOT_CONNECTED / CONFLICT", body = ErrorEnvelope),
-        (status = 422, description = "VALIDATION_ERROR / CAPABILITY_NOT_SUPPORTED: `details.index` names the message", body = ErrorEnvelope)
+        (status = 422, description = "VALIDATION_ERROR / CAPABILITY_NOT_SUPPORTED: `details.index` names the message. `details.messages` is `exceeds_session_limit` when there are more than `details.limit`, the messages a session may queue per minute on this instance", body = ErrorEnvelope),
+        (status = 429, description = "RATE_LIMITED, see Retry-After. `details.scope` is `session` when the message limit of the session is used up", body = ErrorEnvelope)
     )
 )]
 pub async fn send_bulk(
@@ -482,7 +418,8 @@ pub struct RetryMessageRequest {
         (status = 202, description = "Queued", body = ApiResponse<Message>),
         (status = 403, description = "PROVIDER_DISABLED", body = ErrorEnvelope),
         (status = 404, description = "NOT_FOUND", body = ErrorEnvelope),
-        (status = 409, description = "RESULT_UNKNOWN: it may have been sent. SESSION_NOT_CONNECTED. CONFLICT: `details.reason` is `not_retryable` unless the message failed", body = ErrorEnvelope)
+        (status = 409, description = "RESULT_UNKNOWN: it may have been sent. SESSION_NOT_CONNECTED. CONFLICT: `details.reason` is `not_retryable` unless the message failed", body = ErrorEnvelope),
+        (status = 429, description = "RATE_LIMITED, see Retry-After. `details.scope` is `session` when the message limit of the session is used up", body = ErrorEnvelope)
     )
 )]
 pub async fn retry(
@@ -493,9 +430,16 @@ pub async fn retry(
 ) -> Result<ApiResponse<Message>, ApiError> {
     let id = parse_id(IdPrefix::Message, &id)?;
     let mut tx = tenant_tx(state.pool(), &auth.ctx).await?;
-    let session_id = messages::get(&mut tx, id).await?.session_id;
-    open_outbox(&state, &mut tx, session_id).await?;
+    let failed = messages::get(&mut tx, id).await?;
+    open_outbox(&state, &mut tx, failed.session_id).await?;
+    let transactional = usize::from(failed.priority == messages::Priority::Transactional);
+    let charge =
+        state
+            .rate_limits()
+            .check_messages(failed.session_id, transactional, 1 - transactional)?;
     let message = messages::retry(&mut tx, id, body.accept_duplicate).await?;
+    // First: if the answer to the commit is lost, the messages may be stored all the same.
+    charge.keep();
     tx.commit().await?;
     Ok(ApiResponse::ok(message.into()).with_status(StatusCode::ACCEPTED))
 }

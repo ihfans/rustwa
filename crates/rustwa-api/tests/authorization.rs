@@ -46,6 +46,7 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("POST /v1/api-keys", KEYS),
         ("POST /v1/api-keys/{id}/rotate", KEYS),
         ("DELETE /v1/api-keys/{id}", KEYS),
+        ("GET /v1/providers", SESSION_READ),
         ("GET /v1/sessions", SESSION_READ),
         ("POST /v1/sessions", KEYS),
         ("GET /v1/sessions/{id}", SESSION_READ),
@@ -65,6 +66,21 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("GET /v1/conversations", MESSAGES),
         ("GET /v1/conversations/{id}", MESSAGES),
         ("GET /v1/conversations/{id}/messages", MESSAGES),
+        ("GET /v1/events", SESSION_READ),
+        ("GET /v1/sessions/{id}/events", SESSION_READ),
+        ("GET /v1/webhooks", KEYS),
+        ("POST /v1/webhooks", KEYS),
+        ("GET /v1/webhooks/event-types", KEYS),
+        ("GET /v1/webhooks/{id}", KEYS),
+        ("PATCH /v1/webhooks/{id}", KEYS),
+        ("DELETE /v1/webhooks/{id}", KEYS),
+        ("POST /v1/webhooks/{id}/rotate-secret", KEYS),
+        ("POST /v1/webhooks/{id}/test", KEYS),
+        ("GET /v1/webhooks/{id}/deliveries", KEYS),
+        (
+            "POST /v1/webhooks/{id}/deliveries/{delivery_id}/retry",
+            KEYS,
+        ),
         ("GET /v1/audit-logs", USERS),
         ("GET /v1/security/settings", USERS),
         ("PATCH /v1/security/settings", USERS),
@@ -104,10 +120,15 @@ fn name(d: &RouteDecl) -> String {
 
 /// Routes that accept an API key with the right permission.
 fn key_routes(route: &str) -> bool {
-    route == "GET /v1/audit-logs"
-        || [" /v1/sessions", " /v1/messages", " /v1/conversations"]
-            .iter()
-            .any(|path| route.contains(path))
+    ["GET /v1/audit-logs", "GET /v1/events", "GET /v1/providers"].contains(&route)
+        || [
+            " /v1/sessions",
+            " /v1/messages",
+            " /v1/conversations",
+            " /v1/webhooks",
+        ]
+        .iter()
+        .any(|path| route.contains(path))
 }
 
 /// Path with an ID that exists nowhere.
@@ -128,10 +149,19 @@ fn concrete(d: &RouteDecl) -> String {
         IdPrefix::Message
     } else if d.path.starts_with("/v1/conversations/") {
         IdPrefix::Conversation
+    } else if d.path.starts_with("/v1/webhooks/") {
+        IdPrefix::Webhook
     } else {
         IdPrefix::LoginSession
     };
-    d.path.replace("{id}", &common::ref_id(prefix, new_uuid()))
+    if d.path == "/v1/events" {
+        // Refused after the access check. A stream would not end.
+        return "/v1/events?last_event_id=none".to_owned();
+    }
+    let delivery = common::ref_id(IdPrefix::WebhookDelivery, new_uuid());
+    d.path
+        .replace("{id}", &common::ref_id(prefix, new_uuid()))
+        .replace("{delivery_id}", &delivery)
 }
 
 #[tokio::test]
@@ -235,6 +265,7 @@ async fn sensitive_routes_need_step_up() {
         "DELETE /v1/auth/passkeys/{id}",
         "DELETE /v1/auth/totp",
         "DELETE /v1/sessions/{id}",
+        "DELETE /v1/webhooks/{id}",
         "PATCH /admin/v1/tenants/{id}/quotas",
         "PATCH /v1/security/settings",
         "POST /admin/v1/tenants/{id}/reactivate",
@@ -248,6 +279,8 @@ async fn sensitive_routes_need_step_up() {
         "POST /v1/auth/totp/confirm",
         "POST /v1/users/invitations/{id}/resend",
         "POST /v1/users/invite",
+        "POST /v1/webhooks",
+        "POST /v1/webhooks/{id}/rotate-secret",
     ];
     assert_eq!(steps, expected.map(str::to_owned).into());
     f.cleanup().await;

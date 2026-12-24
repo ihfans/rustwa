@@ -238,7 +238,7 @@ impl AuthService {
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
-        let session = sessions::load(&mut tx, session.id)
+        let session = sessions::load(&mut tx, session.id, sessions::Presence::Active)
             .await?
             .ok_or(ErrorCode::SessionExpired)?;
         audit::insert(&mut *tx, &entry).await.map_err(storage_err)?;
@@ -299,7 +299,7 @@ impl AuthService {
         let entry = Self::join(&mut tx, &invited, user_id, meta).await?;
         let tenant_id = Some(invited.ctx.tenant_id());
         let tokens = sessions::issue(&mut tx, user_id, tenant_id, None, meta).await?;
-        let session = sessions::load(&mut tx, tokens.session_id)
+        let session = sessions::load(&mut tx, tokens.session_id, sessions::Presence::Active)
             .await?
             .ok_or_else(|| Error::internal("new session is not loadable"))?;
         audit::insert(&mut *tx, &entry).await.map_err(storage_err)?;

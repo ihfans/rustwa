@@ -810,10 +810,21 @@ impl Task {
         metrics::counter!(names::MESSAGE_SENDS_TOTAL, "outcome" => label).increment(1);
         let policy = &shared.config.send_retry;
         let stored = persist(|| {
-            leases::record_send(&shared.pool, &self.claim, id, attempt, &outcome, policy)
+            leases::record_send(
+                &shared.pool,
+                &self.claim,
+                id,
+                attempt,
+                &outcome,
+                policy,
+                || self.early_reports(id, &outcome),
+            )
         });
         let result = match stored.await {
-            Ok(true) => self.replay_early(id, &outcome).await.map(|()| pause),
+            Ok(true) => {
+                lock(&self.early).retain(|update| !is_about(update, id, &outcome));
+                Ok(pause)
+            }
             Ok(false) => Err(SenderEnd::LeaseLost),
             Err(e) => {
                 error!(error = %e, message_id = %id, "outcome of a send cannot be stored");
@@ -823,33 +834,11 @@ impl Task {
         (id, result)
     }
 
-    /// Apply the delivery reports that were faster than the answer to this send.
-    async fn replay_early(&self, id: Uuid, outcome: &SendOutcome) -> Result<(), SenderEnd> {
-        let external_id = match outcome {
-            SendOutcome::Accepted(accepted) => Some(&accepted.external_id),
-            SendOutcome::Unknown(unknown) => unknown.external_id.as_ref(),
-            SendOutcome::NotSent(_) => None,
-        };
-        let mut matching = Vec::new();
-        lock(&self.early).retain(|update| {
-            let matches = update.client_ref == Some(id) || Some(&update.external_id) == external_id;
-            if matches {
-                matching.push(update.clone());
-            }
-            !matches
-        });
-        for update in matching {
-            match persist(|| leases::apply_delivery(&self.shared.pool, &self.claim, &update)).await
-            {
-                Ok(Some(_)) => {}
-                Ok(None) => return Err(SenderEnd::LeaseLost),
-                Err(e) => {
-                    error!(error = %e, "delivery report cannot be stored");
-                    return Err(SenderEnd::NotStored);
-                }
-            }
-        }
-        Ok(())
+    /// Delivery reports that were faster than the answer to this send.
+    fn early_reports(&self, id: Uuid, outcome: &SendOutcome) -> Vec<DeliveryUpdate> {
+        let early = lock(&self.early);
+        let matching = early.iter().filter(|u| is_about(u, id, outcome));
+        matching.cloned().collect()
     }
 
     /// Outcome once the events have ended. `closing` when this worker closed the connection.
@@ -909,6 +898,16 @@ impl Task {
             | Intent::LeaseLost => Outcome::Closed { logout: None },
         }
     }
+}
+
+/// Whether a delivery report belongs to the send with this outcome.
+fn is_about(update: &DeliveryUpdate, id: Uuid, outcome: &SendOutcome) -> bool {
+    let external_id = match outcome {
+        SendOutcome::Accepted(accepted) => Some(&accepted.external_id),
+        SendOutcome::Unknown(unknown) => unknown.external_id.as_ref(),
+        SendOutcome::NotSent(_) => None,
+    };
+    update.client_ref == Some(id) || Some(&update.external_id) == external_id
 }
 
 /// Run a database operation until it works or it is time to give up. It must be safe to repeat.

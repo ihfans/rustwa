@@ -47,7 +47,7 @@ pub struct Plan {
 /// A limit of `null` means unlimited.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TenantQuota {
-    /// `max_users` | `max_api_keys` | `max_sessions`
+    /// `max_users` | `max_api_keys` | `max_sessions` | `max_webhooks`
     pub key: &'static str,
     pub plan_limit: Option<i64>,
     /// Whether `override_limit` replaces the limit of the plan.

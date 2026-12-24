@@ -10,8 +10,8 @@ use crate::AppState;
 use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::routes::{
-    admin, api_keys, audit, auth, conversations, invitations, messages, mfa, security, sessions,
-    setup, system, users,
+    admin, api_keys, audit, auth, conversations, events, invitations, messages, mfa, security,
+    sessions, setup, system, users, webhooks,
 };
 
 #[derive(OpenApi)]
@@ -67,6 +67,7 @@ use crate::routes::{
         api_keys::create,
         api_keys::rotate,
         api_keys::revoke,
+        sessions::list_providers,
         sessions::list,
         sessions::create,
         sessions::get,
@@ -86,6 +87,18 @@ use crate::routes::{
         conversations::list,
         conversations::get,
         conversations::messages,
+        events::tenant,
+        events::session,
+        webhooks::list,
+        webhooks::create,
+        webhooks::event_types,
+        webhooks::get,
+        webhooks::update,
+        webhooks::remove,
+        webhooks::rotate_secret,
+        webhooks::test,
+        webhooks::list_deliveries,
+        webhooks::retry_delivery,
         audit::list,
         admin::tenants::list,
         admin::tenants::get,
@@ -98,7 +111,7 @@ use crate::routes::{
         admin::audit::verify,
     ),
     modifiers(&SecuritySchemes),
-    components(schemas(ErrorEnvelope, ErrorBody)),
+    components(schemas(ErrorEnvelope, ErrorBody, rustwa_events::Envelope)),
     tags(
         (name = "system", description = "Health, readiness and version"),
         (name = "setup", description = "First-run instance setup"),
@@ -109,6 +122,8 @@ use crate::routes::{
         (name = "sessions", description = "WhatsApp sessions, one linked number each"),
         (name = "messages", description = "Sending messages and following them"),
         (name = "conversations", description = "Chats with a person or a group"),
+        (name = "events", description = "Live events over SSE"),
+        (name = "webhooks", description = "Signed delivery of events to your own server. `X-RustWa-Signature` is `v1=` and the hex HMAC-SHA256 of `{X-RustWa-Timestamp}.{X-RustWa-Event-Id}.{body}` under the secret, twice and separated by a comma while a secret is being rotated. Delivery is at least once and in no particular order"),
         (name = "audit", description = "Audit log of the active tenant"),
         (name = "admin", description = "Platform administration"),
     )

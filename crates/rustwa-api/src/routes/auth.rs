@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
-use crate::access::{Access, ApiRoutes, CurrentSession, display_id};
+use crate::access::{Access, ApiRoutes, CurrentSession, display_id, presence};
 use crate::cookies::{self, SetCookies};
 use crate::error::ErrorEnvelope;
 use crate::extract::{ApiJson, Meta, Paging, paged, parse_id};
@@ -342,7 +342,10 @@ pub async fn refresh(
     let result = async {
         let token = cookies::get(&headers, cookies::REFRESH).ok_or(ErrorCode::Unauthorized)?;
         let csrf = cookies::csrf_pair(&headers).ok_or(ErrorCode::CsrfInvalid)?;
-        let (tokens, session) = state.auth().refresh(token, csrf, &meta).await?;
+        let (tokens, session) = state
+            .auth()
+            .refresh(token, csrf, &meta, presence(&headers))
+            .await?;
         Ok::<_, ApiError>((tokens, me_response(&state, &session).await?))
     }
     .await;

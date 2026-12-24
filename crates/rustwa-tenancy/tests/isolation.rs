@@ -79,6 +79,10 @@ fn seed_sql(table: &str) -> &'static str {
             "INSERT INTO events (id, tenant_id, event_type)
              SELECT $3, $1, 'session.created' WHERE $2::uuid IS NOT NULL"
         }
+        "event_retention_marks" => {
+            "INSERT INTO event_retention_marks (tenant_id, scope_id, purged_seq)
+             SELECT $1, $3, 1 WHERE $2::uuid IS NOT NULL"
+        }
         "conversations" => {
             "INSERT INTO conversations (id, tenant_id, session_id, kind, address, last_message_id,
                                         last_message_at)
@@ -100,6 +104,17 @@ fn seed_sql(table: &str) -> &'static str {
         "idempotency_keys" => {
             "INSERT INTO idempotency_keys (id, tenant_id, key, request_hash, expires_at)
              SELECT $3, $1, 'k', sha256('x'::bytea), now() WHERE $2::uuid IS NOT NULL"
+        }
+        "webhooks" => {
+            "INSERT INTO webhooks (id, tenant_id, url, events, encrypted_secret, secret_key_id,
+                                   secret_hint)
+             SELECT $3, $1, 'https://example.com/', '{*}', 'x', id, 'abcd' FROM encryption_keys
+             WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
+        }
+        "webhook_deliveries" => {
+            "INSERT INTO webhook_deliveries (id, tenant_id, webhook_id, event_id, next_attempt_at)
+             SELECT $3, $1, w.id, e.id, now() FROM webhooks w JOIN events e USING (tenant_id)
+             WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
         }
         other => panic!(
             "table {other} has tenant_id but no seed row here; add one so its isolation is tested"
@@ -131,8 +146,14 @@ async fn world() -> World {
     .await
     .unwrap();
     assert!(tables.len() >= 7, "{tables:?}");
-    // Rows of these refer to the ones before, and all to a session.
-    let last = ["conversations", "messages", "message_attempts"];
+    // Rows of these refer to the ones before.
+    let last = [
+        "conversations",
+        "messages",
+        "message_attempts",
+        "webhooks",
+        "webhook_deliveries",
+    ];
     tables.sort_by_key(|t| last.iter().position(|l| l == t).map_or(0, |i| i + 1));
     let mut ids = Vec::new();
     for name in ["a", "b"] {

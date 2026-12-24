@@ -16,6 +16,7 @@ use rustwa_provider::{ProviderRegistry, StaticSwitch};
 use rustwa_session::{Supervisor, SupervisorConfig};
 use rustwa_storage::setup::{self, EnsureOutcome};
 use rustwa_storage::{DatabaseRole, PgPool, PoolSettings};
+use rustwa_webhooks::{AddressPolicy, Dispatcher, DispatcherConfig, Sender};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -402,6 +403,22 @@ pub async fn run(config: Config) -> Result<()> {
             worker.run(stop).await.context("job worker error")?;
             Ok("worker")
         });
+        let policy = AddressPolicy {
+            allow_http: config.webhook_http_allowed(),
+            allowed_networks: config.webhook_allowed_networks(),
+        };
+        // Also without a master key: retention waits for events to be dispatched.
+        let dispatcher = Dispatcher::new(
+            pool.clone(),
+            kms.clone(),
+            Sender::new(policy).context("cannot set up webhooks")?,
+            DispatcherConfig::default(),
+        );
+        let stop = shutdown.clone();
+        tasks.spawn(async move {
+            dispatcher.run(stop).await;
+            Ok("webhook dispatcher")
+        });
         if let Some(kms) = kms {
             let mut session_config = SupervisorConfig::new(config.worker_max_sessions);
             session_config.shutdown_grace = config.shutdown_grace();
@@ -412,6 +429,11 @@ pub async fn run(config: Config) -> Result<()> {
                 Ok("session supervisor")
             });
         }
+        tokio::spawn(rustwa_events::retention::run(
+            pool.clone(),
+            config.events_retention(),
+            shutdown.clone(),
+        ));
         if let Some((keys, interval)) = master_keys.zip(config.audit_checkpoint_interval()) {
             tokio::spawn(audit_cmd::run_schedule(
                 pool.clone(),

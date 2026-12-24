@@ -1467,6 +1467,29 @@ async fn tenant_security_settings_are_enforced() {
     )
     .await;
     c.get("/v1/users").await.ok();
+    // Requests that nobody asked for do not count as activity, not even a refresh.
+    let seen = "SELECT now() - last_seen_at < interval '1 minute' FROM user_sessions";
+    let mut idle = c.with_header("x-rustwa-background", "1");
+    sqlx::query("UPDATE user_sessions SET last_seen_at = now() - interval '3 minutes'")
+        .execute(f.sql())
+        .await
+        .unwrap();
+    idle.get("/v1/users").await.ok();
+    idle.post("/v1/auth/refresh", json!({})).await.ok();
+    let active: bool = sqlx::query_scalar(seen).fetch_one(f.sql()).await.unwrap();
+    assert!(!active);
+    // The refresh replaced the tokens of `c`.
+    f.exec("DELETE FROM user_sessions WHERE tenant_id = $1", t)
+        .await;
+    let mut c = f.login("owner@example.com").await;
+    c.ip = "198.51.100.20".into();
+    sqlx::query("UPDATE user_sessions SET last_seen_at = now() - interval '3 minutes'")
+        .execute(f.sql())
+        .await
+        .unwrap();
+    c.post("/v1/auth/refresh", json!({})).await.ok();
+    let active: bool = sqlx::query_scalar(seen).fetch_one(f.sql()).await.unwrap();
+    assert!(active);
     sqlx::query("UPDATE user_sessions SET last_seen_at = now() - interval '6 minutes'")
         .execute(f.sql())
         .await

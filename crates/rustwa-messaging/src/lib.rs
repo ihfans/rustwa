@@ -15,6 +15,7 @@ pub mod conversations;
 pub mod idempotency;
 pub mod messages;
 pub mod queue;
+pub mod view;
 
 pub use content::{Button, Content};
 pub use queue::RetryPolicy;

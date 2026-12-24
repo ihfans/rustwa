@@ -711,13 +711,26 @@ impl Connection for HastyConnection {
 #[tokio::test]
 async fn a_report_that_is_faster_than_the_answer_is_not_lost() {
     let w = World::new().await;
-    let running = w.start_with(config("w1"), Arc::new(Hasty));
+    let mut config = config("w1");
+    // Losing the lease on a busy machine is not the subject here.
+    config.lease = Duration::from_secs(30);
+    let running = w.start_with(config, Arc::new(Hasty));
     let session = w.session().await;
     w.connect(session).await;
     w.until_status(session, S::Connected).await;
     for n in 0..3 {
         let id = w.enqueue(session, &text(&person(n))).await;
         w.until_message(id, M::Delivered).await;
+        // Stored together with the answer, so a worker that dies right after it loses nothing.
+        let together: bool = sqlx::query_scalar(
+            "SELECT m.xmin = a.xmin FROM messages m
+             JOIN message_attempts a ON a.message_id = m.id WHERE m.id = $1",
+        )
+        .bind(id)
+        .fetch_one(w.db.pool())
+        .await
+        .unwrap();
+        assert!(together);
     }
     running.stop().await;
     w.cleanup().await;

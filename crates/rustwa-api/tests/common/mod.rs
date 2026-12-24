@@ -309,6 +309,11 @@ impl Client {
         c
     }
 
+    /// Talk to another instance, keeping the cookies.
+    pub fn use_app(&mut self, app: Router) {
+        self.app = app;
+    }
+
     pub fn bearer(&self, key: &str) -> Self {
         self.with_header("authorization", format!("Bearer {key}"))
     }

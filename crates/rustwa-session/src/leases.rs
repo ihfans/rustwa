@@ -332,11 +332,17 @@ pub(crate) async fn record_send(
     attempt: i32,
     outcome: &SendOutcome,
     policy: &rustwa_messaging::RetryPolicy,
+    early: impl Fn() -> Vec<DeliveryUpdate>,
 ) -> Result<bool, Error> {
     let Some((mut tx, _)) = fenced(pool, claim).await? else {
         return Ok(false);
     };
     queue::record(&mut tx, claim.session_id, id, attempt, outcome, policy).await?;
+    // Asked for under the lock: a report that comes after this waits for the commit and then
+    // finds the outcome. In the same transaction, or a worker that dies in between loses them.
+    for update in early() {
+        queue::apply_update(&mut tx, claim.session_id, &update).await?;
+    }
     tx.commit().await?;
     Ok(true)
 }

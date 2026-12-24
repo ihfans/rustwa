@@ -17,16 +17,24 @@ pub enum Quota {
     MaxApiKeys,
     /// WhatsApp sessions, connected or not.
     MaxSessions,
+    /// Webhook endpoints, enabled or not.
+    MaxWebhooks,
 }
 
 impl Quota {
-    pub const ALL: &'static [Quota] = &[Quota::MaxUsers, Quota::MaxApiKeys, Quota::MaxSessions];
+    pub const ALL: &'static [Quota] = &[
+        Quota::MaxUsers,
+        Quota::MaxApiKeys,
+        Quota::MaxSessions,
+        Quota::MaxWebhooks,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
             Quota::MaxUsers => "max_users",
             Quota::MaxApiKeys => "max_api_keys",
             Quota::MaxSessions => "max_sessions",
+            Quota::MaxWebhooks => "max_webhooks",
         }
     }
 
@@ -46,6 +54,9 @@ async fn used(conn: &mut PgConnection, tenant_id: Uuid, quota: Quota) -> Result<
         }
         Quota::MaxSessions => {
             "SELECT count(*) FROM sessions WHERE tenant_id = $1 AND deleted_at IS NULL"
+        }
+        Quota::MaxWebhooks => {
+            "SELECT count(*) FROM webhooks WHERE tenant_id = $1 AND deleted_at IS NULL"
         }
     };
     sqlx::query_scalar(sql)

@@ -110,6 +110,8 @@ pub mod names {
     pub const SESSION_ATTEMPTS_ENDED_TOTAL: &str = "rustwa_session_attempts_ended_total";
     pub const MESSAGE_SENDS_TOTAL: &str = "rustwa_message_sends_total";
     pub const MESSAGES_RECEIVED_TOTAL: &str = "rustwa_messages_received_total";
+    pub const WEBHOOK_ATTEMPTS_TOTAL: &str = "rustwa_webhook_attempts_total";
+    pub const WEBHOOK_ATTEMPT_DURATION_SECONDS: &str = "rustwa_webhook_attempt_duration_seconds";
     pub const WORKER_BUSY: &str = "rustwa_worker_busy";
     pub const DB_POOL_CONNECTIONS: &str = "rustwa_db_pool_connections";
     pub const DB_POOL_IDLE: &str = "rustwa_db_pool_idle";
@@ -150,6 +152,15 @@ fn describe_metrics() {
         "Attempts to send a message by outcome"
     );
     describe_counter!(names::MESSAGES_RECEIVED_TOTAL, "Messages received");
+    describe_counter!(
+        names::WEBHOOK_ATTEMPTS_TOTAL,
+        "Attempts to deliver to a webhook by result"
+    );
+    describe_histogram!(
+        names::WEBHOOK_ATTEMPT_DURATION_SECONDS,
+        Unit::Seconds,
+        "Time a webhook took to answer"
+    );
     describe_gauge!(names::WORKER_BUSY, "Jobs currently running in this worker");
     describe_gauge!(names::DB_POOL_CONNECTIONS, "Open database connections");
     describe_gauge!(names::DB_POOL_IDLE, "Idle database connections");

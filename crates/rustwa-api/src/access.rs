@@ -14,9 +14,9 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, on};
 use http::request::Parts;
-use http::{HeaderValue, Method, header};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use rustwa_auth::mfa::MfaMethod;
-use rustwa_auth::sessions::AuthSession;
+use rustwa_auth::sessions::{AuthSession, Presence};
 use rustwa_core::{Error, ErrorCode, IdPrefix, PrefixedId};
 use rustwa_storage::audit::{ActorType, NewAuditEntry};
 use rustwa_tenancy::{ApiKeyAccess, Permission, PlatformActor, TenantContext, TenantRole};
@@ -26,6 +26,7 @@ use uuid::Uuid;
 use crate::cookies;
 use crate::extract::{ClientIp, Meta};
 use crate::middleware::setup_guard;
+use crate::rate_limit::{Class, Denied};
 use crate::{ApiError, AppState};
 
 /// Who may call a route.
@@ -123,8 +124,9 @@ impl ApiRoutes {
             _ => {}
         }
         let filter = MethodFilter::try_from(method.clone()).expect("standard HTTP method");
-        let guarded =
-            on(filter, handler).route_layer(from_fn_with_state((self.state.clone(), rule), guard));
+        let class = Class::of(&method, path, rule);
+        let guarded = on(filter, handler)
+            .route_layer(from_fn_with_state((self.state.clone(), rule, class), guard));
         self.router = self.router.route(path, guarded);
         self.declared.push(RouteDecl { method, path, rule });
         self
@@ -193,20 +195,44 @@ pub enum Principal {
 }
 
 async fn guard(
-    State((state, rule)): State<(AppState, RouteAccess)>,
+    State((state, rule, class)): State<(AppState, RouteAccess, Class)>,
     req: Request,
     next: Next,
 ) -> Response {
-    let (mut parts, body) = req.into_parts();
-    match authorize(&state, rule, &parts).await {
-        Ok(principal) => {
-            if let Some(p) = principal {
-                parts.extensions.insert(p);
-            }
-            next.run(Request::from_parts(parts, body)).await
-        }
-        Err(e) => e.into_response(),
+    let limits = state.rate_limits();
+    let ip = ClientIp::of(req.extensions()).0;
+    // Before credentials are looked up in the database.
+    if let Err(denied) = limits.check_address(class, ip) {
+        return too_many_requests(denied);
     }
+    let (mut parts, body) = req.into_parts();
+    let principal = match authorize(&state, rule, &parts).await {
+        Ok(principal) => principal,
+        Err(e) => return e.into_response(),
+    };
+    let mut level = None;
+    if let Some(p) = principal {
+        // Only requests that are allowed count, so nobody else can use up these limits.
+        match limits.check_caller(class, rule.access, &p) {
+            Ok(l) => level = l,
+            Err(denied) => return too_many_requests(denied),
+        }
+        parts.extensions.insert(p);
+    }
+    let mut response = next.run(Request::from_parts(parts, body)).await;
+    // A 429 of the handler is about another limit than the one described here.
+    if let Some(level) = level
+        && response.status() != StatusCode::TOO_MANY_REQUESTS
+    {
+        level.write_headers(response.headers_mut());
+    }
+    response
+}
+
+fn too_many_requests(denied: Denied) -> Response {
+    let mut response = ApiError::from(denied).into_response();
+    denied.level().write_headers(response.headers_mut());
+    response
 }
 
 async fn authorize(
@@ -288,10 +314,42 @@ async fn authorize(
     Ok(Some(principal))
 }
 
+/// Check a request again that is still being answered, such as a stream. Does not count towards
+/// rate limits.
+pub(crate) async fn reauthorize(
+    state: &AppState,
+    access: Access,
+    parts: &mut Parts,
+) -> Result<TenantAuth, ApiError> {
+    parts
+        .headers
+        .insert(BACKGROUND, HeaderValue::from_static("1"));
+    if let Some(principal) = authorize(state, access.into(), parts).await? {
+        parts.extensions.insert(principal);
+    }
+    TenantAuth::from_request_parts(parts, state).await
+}
+
 fn forbidden(reason: &str) -> ApiError {
     Error::new(ErrorCode::Forbidden)
         .with_details(json!({ "reason": reason }))
         .into()
+}
+
+/// Sent by the dashboard with requests nobody asked for, such as polling while the person is away.
+/// It can only shorten a session, never extend it.
+pub(crate) const BACKGROUND: HeaderName = HeaderName::from_static("x-rustwa-background");
+
+pub(crate) fn presence(headers: &HeaderMap) -> Presence {
+    // Browsers cannot add a header to an event stream, and connect again on their own.
+    let stream = headers
+        .get(header::ACCEPT)
+        .is_some_and(|v| v.as_bytes().starts_with(b"text/event-stream"));
+    if stream || headers.contains_key(BACKGROUND) {
+        Presence::Background
+    } else {
+        Presence::Active
+    }
 }
 
 /// Identify the caller. An `Authorization` header always wins over cookies.
@@ -322,7 +380,7 @@ async fn authenticate(state: &AppState, parts: &Parts) -> Result<Principal, ApiE
     };
     let session = state
         .auth()
-        .resolve_access(token)
+        .resolve_access(token, presence(headers))
         .await?
         .ok_or(ErrorCode::SessionExpired)?;
     if !parts.method.is_safe() {
@@ -366,6 +424,7 @@ pub struct TenantAuth {
     pub role: Option<TenantRole>,
     pub permissions: BTreeSet<Permission>,
     actor: (ActorType, String),
+    caller: Uuid,
 }
 
 impl FromRequestParts<AppState> for TenantAuth {
@@ -380,6 +439,7 @@ impl FromRequestParts<AppState> for TenantAuth {
                     role: tenant.role,
                     permissions: tenant.role.map(TenantRole::permissions).unwrap_or_default(),
                     actor: (ActorType::User, display_id(IdPrefix::User, s.user_id)),
+                    caller: s.user_id,
                 })
             }
             Principal::ApiKey(k) => Ok(Self {
@@ -387,12 +447,18 @@ impl FromRequestParts<AppState> for TenantAuth {
                 role: None,
                 permissions: k.permissions.clone(),
                 actor: (ActorType::ApiKey, display_id(IdPrefix::ApiKey, k.key_id)),
+                caller: k.key_id,
             }),
         }
     }
 }
 
 impl TenantAuth {
+    /// The person or API key, for limits.
+    pub fn caller(&self) -> Uuid {
+        self.caller
+    }
+
     /// Audit entry of this caller in its tenant.
     pub fn audit(&self, meta: &Meta, action: &str) -> NewAuditEntry {
         let mut entry = meta

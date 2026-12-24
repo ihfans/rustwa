@@ -155,8 +155,20 @@ struct LoadRow {
     timezone: String,
 }
 
+/// Whether a request shows that a person is there. Without one a session goes idle, even while
+/// an open page keeps asking for news.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Presence {
+    Active,
+    Background,
+}
+
 /// Load a live session of an active user, with current memberships and roles.
-pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSession>, Error> {
+pub(crate) async fn load(
+    tx: &mut PlatformTx,
+    id: Uuid,
+    presence: Presence,
+) -> Result<Option<AuthSession>, Error> {
     let row: Option<LoadRow> = sqlx::query_as(
         "SELECT s.user_id, s.tenant_id, s.csrf_hash, s.expires_at, s.step_up_expires_at,
                 s.last_seen_at, s.created_at, s.mfa_method, u.email, u.name, u.locale, u.timezone
@@ -193,7 +205,7 @@ pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSes
     if expires_at <= now {
         return Ok(None);
     }
-    if now - row.last_seen_at > Duration::minutes(1) {
+    if presence == Presence::Active && now - row.last_seen_at > Duration::minutes(1) {
         sqlx::query("UPDATE user_sessions SET last_seen_at = now() WHERE id = $1")
             .bind(id)
             .execute(&mut **tx)
@@ -218,7 +230,11 @@ pub(crate) async fn load(tx: &mut PlatformTx, id: Uuid) -> Result<Option<AuthSes
 
 impl AuthService {
     /// Resolve the access cookie. `None` = expired, revoked, or unknown.
-    pub async fn resolve_access(&self, access_token: &str) -> Result<Option<AuthSession>, Error> {
+    pub async fn resolve_access(
+        &self,
+        access_token: &str,
+        presence: Presence,
+    ) -> Result<Option<AuthSession>, Error> {
         let mut tx = platform_tx(&self.pool, PlatformAccess::SessionResolution).await?;
         let id: Option<Uuid> = sqlx::query_scalar(
             "SELECT id FROM user_sessions
@@ -229,7 +245,7 @@ impl AuthService {
         .await
         .map_err(db_err)?;
         let session = match id {
-            Some(id) => load(&mut tx, id).await?,
+            Some(id) => load(&mut tx, id, presence).await?,
             None => None,
         };
         tx.commit().await?;
@@ -247,6 +263,7 @@ impl AuthService {
         refresh_token: &str,
         csrf: &str,
         meta: &ClientMeta,
+        presence: Presence,
     ) -> Result<(IssuedTokens, AuthSession), Error> {
         let old_hash = hash_token(refresh_token);
         let mut tx = platform_tx(&self.pool, PlatformAccess::SessionResolution).await?;
@@ -270,7 +287,7 @@ impl AuthService {
                 }
             },
         };
-        let Some(session) = load(&mut tx, id).await? else {
+        let Some(session) = load(&mut tx, id, presence).await? else {
             return Err(ErrorCode::SessionExpired.into());
         };
         if !session.csrf_matches(csrf) {
@@ -297,7 +314,8 @@ impl AuthService {
         let now = OffsetDateTime::now_utc();
         sqlx::query(
             "UPDATE user_sessions SET access_hash = $2, access_expires_at = $3, refresh_hash = $4,
-                    expires_at = least($5, absolute_expires_at), last_seen_at = now()
+                    expires_at = least($5, absolute_expires_at),
+                    last_seen_at = CASE WHEN $6 THEN now() ELSE last_seen_at END
              WHERE id = $1",
         )
         .bind(id)
@@ -305,10 +323,13 @@ impl AuthService {
         .bind(now + ACCESS_TTL)
         .bind(hash_token(&tokens.refresh).as_slice())
         .bind(now + REFRESH_TTL)
+        .bind(presence == Presence::Active)
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-        let session = load(&mut tx, id).await?.ok_or(ErrorCode::SessionExpired)?;
+        let session = load(&mut tx, id, presence)
+            .await?
+            .ok_or(ErrorCode::SessionExpired)?;
         tx.commit().await?;
         Ok((tokens, session))
     }
@@ -439,7 +460,7 @@ impl AuthService {
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
-        let session = load(&mut tx, session.id)
+        let session = load(&mut tx, session.id, Presence::Active)
             .await?
             .ok_or(ErrorCode::SessionExpired)?;
         tx.commit().await?;

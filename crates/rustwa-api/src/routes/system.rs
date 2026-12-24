@@ -1,6 +1,6 @@
 //! Endpoint sistem: health (liveness), ready (readiness + dependensi), version, metrics.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -51,7 +51,7 @@ pub async fn health(State(state): State<AppState>) -> ApiResponse<HealthData> {
     })
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 pub struct ReadyChecks {
     #[schema(example = "ok")]
     pub database: &'static str,
@@ -75,6 +75,31 @@ pub struct ReadyData {
     )
 )]
 pub async fn ready(State(state): State<AppState>) -> Result<ApiResponse<ReadyData>, ApiError> {
+    /// Anybody may ask, without a rate limit, and each check needs a database connection.
+    const REUSE: Duration = Duration::from_secs(1);
+    let mut last = state.readiness().lock().await;
+    let checks = match *last {
+        Some((at, checks)) if at.elapsed() < REUSE => checks,
+        _ => {
+            let checks = check(&state).await;
+            *last = Some((Instant::now(), checks));
+            checks
+        }
+    };
+    drop(last);
+    if checks.database == "ok" && checks.migrations == "ok" {
+        Ok(ApiResponse::ok(ReadyData {
+            status: "ready",
+            checks,
+        }))
+    } else {
+        Err(Error::new(ErrorCode::ServiceUnavailable)
+            .with_details(serde_json::json!({ "checks": checks }))
+            .into())
+    }
+}
+
+async fn check(state: &AppState) -> ReadyChecks {
     const TIMEOUT: Duration = Duration::from_secs(2);
     let database = match tokio::time::timeout(TIMEOUT, rustwa_storage::ping(state.pool())).await {
         Ok(Ok(())) => "ok",
@@ -96,19 +121,9 @@ pub async fn ready(State(state): State<AppState>) -> Result<ApiResponse<ReadyDat
     } else {
         "unknown"
     };
-    let checks = ReadyChecks {
+    ReadyChecks {
         database,
         migrations,
-    };
-    if database == "ok" && migrations == "ok" {
-        Ok(ApiResponse::ok(ReadyData {
-            status: "ready",
-            checks,
-        }))
-    } else {
-        Err(Error::new(ErrorCode::ServiceUnavailable)
-            .with_details(serde_json::json!({ "checks": checks }))
-            .into())
     }
 }
 

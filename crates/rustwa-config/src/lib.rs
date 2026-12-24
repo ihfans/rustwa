@@ -110,6 +110,11 @@ pub struct Config {
     pub worker_max_sessions: usize,
     /// Offer the simulated provider. Unset = everywhere but in production.
     pub provider_sandbox_enabled: Option<bool>,
+    /// Accept webhook endpoints without TLS. Unset = everywhere but in production.
+    pub webhook_allow_http: Option<bool>,
+    /// Networks (CIDR or address, comma-separated) webhooks may reach although they are not
+    /// public. Every tenant can then send requests into them. Empty = none.
+    pub webhook_allowed_private_networks: String,
 
     /// Direktori data lokal (satu-satunya lokasi tulis selain /tmp di container read-only).
     pub data_dir: PathBuf,
@@ -141,6 +146,31 @@ pub struct Config {
     /// Reverse proxies (CIDR or address, comma-separated) whose `X-Forwarded-For` is trusted.
     /// Empty = the header is always ignored.
     pub trusted_proxies: String,
+    /// Limit how many requests callers may send. The limits below are per API process, 0 = none.
+    pub rate_limit_enabled: bool,
+    /// Requests per client address, counted before authentication.
+    pub rate_limit_ip_per_minute: u32,
+    /// Sign-in and other writes without a signed-in caller, per client address.
+    pub rate_limit_public_auth_per_minute: u32,
+    /// Writes per person or API key, except sending messages.
+    pub rate_limit_write_per_minute: u32,
+    pub rate_limit_user_per_minute: u32,
+    pub rate_limit_api_key_per_minute: u32,
+    /// Requests per tenant. Its API keys together get 80% of it.
+    pub rate_limit_tenant_per_minute: u32,
+    /// Authenticated requests of all tenants.
+    pub rate_limit_instance_per_minute: u32,
+    /// Messages queued per WhatsApp session. All but transactional ones get 80% of it.
+    pub rate_limit_session_messages_per_minute: u32,
+    /// Event streams open at the same time, per API process.
+    pub events_max_streams: usize,
+    pub events_max_streams_per_tenant: usize,
+    /// Per person or API key.
+    pub events_max_streams_per_caller: usize,
+    /// How often an open event stream checks that its caller still has access.
+    pub events_auth_check_secs: u64,
+    /// How long events can be replayed. The worker removes older ones.
+    pub events_retention_days: u32,
     pub request_timeout_secs: u64,
     pub max_body_bytes: usize,
     pub shutdown_grace_secs: u64,
@@ -170,6 +200,8 @@ impl Default for Config {
             worker_queues: "default".into(),
             worker_max_sessions: 500,
             provider_sandbox_enabled: None,
+            webhook_allow_http: None,
+            webhook_allowed_private_networks: String::new(),
             data_dir: PathBuf::from("./data"),
             storage_backend: StorageBackend::Local,
             storage_bucket: None,
@@ -185,6 +217,20 @@ impl Default for Config {
             default_country: None,
             cors_allowed_origins: String::new(),
             trusted_proxies: String::new(),
+            rate_limit_enabled: true,
+            rate_limit_ip_per_minute: 6000,
+            rate_limit_public_auth_per_minute: 300,
+            rate_limit_write_per_minute: 300,
+            rate_limit_user_per_minute: 600,
+            rate_limit_api_key_per_minute: 1200,
+            rate_limit_tenant_per_minute: 3000,
+            rate_limit_instance_per_minute: 60_000,
+            rate_limit_session_messages_per_minute: 1200,
+            events_max_streams: 1000,
+            events_max_streams_per_tenant: 50,
+            events_max_streams_per_caller: 10,
+            events_auth_check_secs: 30,
+            events_retention_days: 7,
             request_timeout_secs: 30,
             max_body_bytes: 1024 * 1024,
             shutdown_grace_secs: 30,
@@ -380,6 +426,34 @@ impl Config {
                 )),
             }
         }
+        for entry in split_list(&self.webhook_allowed_private_networks) {
+            match parse_network(entry) {
+                Some(net) if net.prefix_len() == 0 => problems.push(format!(
+                    "RUSTWA_WEBHOOK_ALLOWED_PRIVATE_NETWORKS entry {entry:?} would allow every address"
+                )),
+                Some(_) => {}
+                None => problems.push(format!(
+                    "RUSTWA_WEBHOOK_ALLOWED_PRIVATE_NETWORKS entry {entry:?} must be an IP address or CIDR range"
+                )),
+            }
+        }
+        if !(1..=100_000).contains(&self.events_max_streams) {
+            problems.push("RUSTWA_EVENTS_MAX_STREAMS must be between 1 and 100000".into());
+        }
+        if !(1..=100_000).contains(&self.events_max_streams_per_tenant) {
+            problems
+                .push("RUSTWA_EVENTS_MAX_STREAMS_PER_TENANT must be between 1 and 100000".into());
+        }
+        if !(1..=100_000).contains(&self.events_max_streams_per_caller) {
+            problems
+                .push("RUSTWA_EVENTS_MAX_STREAMS_PER_CALLER must be between 1 and 100000".into());
+        }
+        if !(1..=300).contains(&self.events_auth_check_secs) {
+            problems.push("RUSTWA_EVENTS_AUTH_CHECK_SECS must be between 1 and 300".into());
+        }
+        if !(1..=365).contains(&self.events_retention_days) {
+            problems.push("RUSTWA_EVENTS_RETENTION_DAYS must be between 1 and 365".into());
+        }
         if !(1..=3600).contains(&self.request_timeout_secs) {
             problems.push("RUSTWA_REQUEST_TIMEOUT_SECS must be between 1 and 3600".into());
         }
@@ -505,6 +579,9 @@ impl Config {
                         .into(),
                 );
             }
+        }
+        if self.is_production() && self.mode.runs_api() && !self.rate_limit_enabled {
+            out.push("RUSTWA_RATE_LIMIT_ENABLED=false: API requests are not rate limited".into());
         }
         if self.env != Environment::Production && self.public_url.is_none() {
             out.push("RUSTWA_PUBLIC_URL is not set (fine for local development)".into());
@@ -635,6 +712,17 @@ impl Config {
             .unwrap_or(!self.is_production())
     }
 
+    pub fn webhook_http_allowed(&self) -> bool {
+        self.webhook_allow_http.unwrap_or(!self.is_production())
+    }
+
+    /// Networks that webhooks may reach although they are not public.
+    pub fn webhook_allowed_networks(&self) -> Vec<IpNet> {
+        split_list(&self.webhook_allowed_private_networks)
+            .filter_map(parse_network)
+            .collect()
+    }
+
     pub fn is_production(&self) -> bool {
         self.env == Environment::Production
     }
@@ -707,6 +795,14 @@ impl Config {
 
     pub fn worker_queues(&self) -> Vec<String> {
         split_list(&self.worker_queues).map(str::to_owned).collect()
+    }
+
+    pub fn events_auth_check(&self) -> Duration {
+        Duration::from_secs(self.events_auth_check_secs)
+    }
+
+    pub fn events_retention(&self) -> Duration {
+        Duration::from_secs(u64::from(self.events_retention_days) * 24 * 3600)
     }
 
     pub fn request_timeout(&self) -> Duration {
@@ -885,6 +981,29 @@ mod tests {
     }
 
     #[test]
+    fn webhooks_reach_only_public_https_endpoints_unless_told_otherwise() {
+        let mut c = Config::default();
+        assert!(c.webhook_http_allowed() && c.webhook_allowed_networks().is_empty());
+        c.env = Environment::Production;
+        assert!(!c.webhook_http_allowed());
+        c.webhook_allow_http = Some(true);
+        assert!(c.webhook_http_allowed());
+
+        c.env = Environment::Development;
+        c.webhook_allowed_private_networks = "10.1.0.0/16, 192.168.1.5".into();
+        c.validate().unwrap();
+        assert_eq!(c.webhook_allowed_networks().len(), 2);
+        for bad in ["0.0.0.0/0", "::/0", "internal"] {
+            c.webhook_allowed_private_networks = bad.into();
+            let p = problems(c.validate().unwrap_err());
+            assert!(
+                p[0].contains("RUSTWA_WEBHOOK_ALLOWED_PRIVATE_NETWORKS"),
+                "{p:?}"
+            );
+        }
+    }
+
+    #[test]
     fn missing_config_file_is_error() {
         Jail::expect_with(|_| {
             let err = Config::load(Some("missing.toml".into()), &Overrides::default()).unwrap_err();
@@ -946,6 +1065,24 @@ mod tests {
             assert!(p.iter().any(|m| m.contains("'*'")));
             assert!(p.iter().any(|m| m.contains("ftp://x/y")));
             assert!(p.iter().any(|m| m.contains("DATABASE_URL")));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn rate_limits() {
+        Jail::expect_with(|jail| {
+            let c = load_in_jail().unwrap();
+            assert!(c.rate_limit_enabled);
+            jail.set_env("RUSTWA_RATE_LIMIT_ENABLED", "false");
+            jail.set_env("RUSTWA_RATE_LIMIT_SESSION_MESSAGES_PER_MINUTE", "0");
+            let mut c = load_in_jail().unwrap();
+            assert!(!c.rate_limit_enabled);
+            assert_eq!(c.rate_limit_session_messages_per_minute, 0);
+            c.env = Environment::Production;
+            assert!(c.warnings().iter().any(|w| w.contains("RATE_LIMIT")));
+            jail.set_env("RUSTWA_RATE_LIMIT_IP_PER_MINUTE", "-1");
+            assert!(matches!(load_in_jail().unwrap_err(), ConfigError::Load(_)));
             Ok(())
         });
     }

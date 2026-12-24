@@ -21,7 +21,13 @@ use hyper_util::server::graceful::GracefulShutdown;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener;
 use tokio::time::{Instant, Sleep, sleep_until};
+use tokio_util::sync::CancellationToken;
 use tower::ServiceExt;
+
+/// Request extension: cancelled when the server begins to shut down. Responses without an end have
+/// to stop then, otherwise they hold up the shutdown.
+#[derive(Clone)]
+pub(crate) struct ServerShutdown(pub CancellationToken);
 
 /// Time a client has to send complete request headers, counted from the connection or the end of
 /// the previous response. It is therefore also the idle time of a kept-alive connection, and has
@@ -123,6 +129,7 @@ async fn serve_with(
     http.timer(TokioTimer::new())
         .header_read_timeout(header_read_timeout);
     let connections = GracefulShutdown::new();
+    let stopping = CancellationToken::new();
     tokio::pin!(shutdown);
     loop {
         let (stream, peer): (_, SocketAddr) = tokio::select! {
@@ -130,8 +137,10 @@ async fn serve_with(
             () = &mut shutdown => break,
         };
         let app = app.clone();
+        let stopping = ServerShutdown(stopping.clone());
         let service = service_fn(move |mut req: Request<Incoming>| {
             req.extensions_mut().insert(ConnectInfo(peer));
+            req.extensions_mut().insert(stopping.clone());
             let response = app.clone().oneshot(req.map(Body::new));
             async move { response.await.map_err(|e: Infallible| e) }
         });
@@ -150,6 +159,7 @@ async fn serve_with(
         });
     }
     drop(listener);
+    stopping.cancel();
     connections.shutdown().await;
 }
 
