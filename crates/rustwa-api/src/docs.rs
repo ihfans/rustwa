@@ -10,7 +10,8 @@ use crate::AppState;
 use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::routes::{
-    admin, api_keys, audit, auth, invitations, mfa, security, sessions, setup, system, users,
+    admin, api_keys, audit, auth, conversations, invitations, messages, mfa, security, sessions,
+    setup, system, users,
 };
 
 #[derive(OpenApi)]
@@ -77,6 +78,14 @@ use crate::routes::{
         sessions::status,
         sessions::qr,
         sessions::pairing_code,
+        messages::send,
+        messages::send_bulk,
+        messages::list,
+        messages::get,
+        messages::retry,
+        conversations::list,
+        conversations::get,
+        conversations::messages,
         audit::list,
         admin::tenants::list,
         admin::tenants::get,
@@ -98,6 +107,8 @@ use crate::routes::{
         (name = "users", description = "Members of the active tenant"),
         (name = "api-keys", description = "API keys of the active tenant"),
         (name = "sessions", description = "WhatsApp sessions, one linked number each"),
+        (name = "messages", description = "Sending messages and following them"),
+        (name = "conversations", description = "Chats with a person or a group"),
         (name = "audit", description = "Audit log of the active tenant"),
         (name = "admin", description = "Platform administration"),
     )

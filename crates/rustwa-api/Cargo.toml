@@ -19,6 +19,7 @@ rustwa-observability.workspace = true
 rustwa-storage.workspace = true
 rustwa-tenancy.workspace = true
 rustwa-auth.workspace = true
+rustwa-messaging.workspace = true
 rustwa-provider.workspace = true
 rustwa-session.workspace = true
 axum.workspace = true

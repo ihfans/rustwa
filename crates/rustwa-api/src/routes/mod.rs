@@ -4,7 +4,9 @@ pub mod admin;
 pub mod api_keys;
 pub mod audit;
 pub mod auth;
+pub mod conversations;
 pub mod invitations;
+pub mod messages;
 pub mod mfa;
 pub mod security;
 pub mod sessions;
@@ -35,6 +37,8 @@ pub fn public(state: &AppState) -> ApiRoutes {
         .merge(invitations::routes(state))
         .merge(api_keys::routes(state))
         .merge(sessions::routes(state))
+        .merge(messages::routes(state))
+        .merge(conversations::routes(state))
         .merge(audit::routes(state))
 }
 

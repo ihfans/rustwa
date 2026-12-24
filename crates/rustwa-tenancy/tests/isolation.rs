@@ -79,6 +79,28 @@ fn seed_sql(table: &str) -> &'static str {
             "INSERT INTO events (id, tenant_id, event_type)
              SELECT $3, $1, 'session.created' WHERE $2::uuid IS NOT NULL"
         }
+        "conversations" => {
+            "INSERT INTO conversations (id, tenant_id, session_id, kind, address, last_message_id,
+                                        last_message_at)
+             SELECT $3, $1, id, 'group', 'g', $3, now() FROM sessions
+             WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
+        }
+        "messages" => {
+            "INSERT INTO messages (id, tenant_id, session_id, conversation_id, direction,
+                                   message_type, payload, status, next_attempt_at, ttl_seconds,
+                                   expires_at)
+             SELECT $3, $1, session_id, id, 'outbound', 'text', '{}', 'QUEUED', now(), 60, now()
+             FROM conversations WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
+        }
+        "message_attempts" => {
+            "INSERT INTO message_attempts (id, tenant_id, message_id, attempt_number, status)
+             SELECT $3, $1, id, 1, 'PROCESSING' FROM messages
+             WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
+        }
+        "idempotency_keys" => {
+            "INSERT INTO idempotency_keys (id, tenant_id, key, request_hash, expires_at)
+             SELECT $3, $1, 'k', sha256('x'::bytea), now() WHERE $2::uuid IS NOT NULL"
+        }
         other => panic!(
             "table {other} has tenant_id but no seed row here; add one so its isolation is tested"
         ),
@@ -98,7 +120,7 @@ struct World {
 async fn world() -> World {
     let db = TestDb::new().await;
     let app = db.app_pool().await;
-    let tables: Vec<String> = sqlx::query_scalar(
+    let mut tables: Vec<String> = sqlx::query_scalar(
         "SELECT c.relname::text FROM pg_class c
          JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
          WHERE c.relnamespace = $1::text::regnamespace AND c.relkind IN ('r', 'p')
@@ -109,6 +131,9 @@ async fn world() -> World {
     .await
     .unwrap();
     assert!(tables.len() >= 7, "{tables:?}");
+    // Rows of these refer to the ones before, and all to a session.
+    let last = ["conversations", "messages", "message_attempts"];
+    tables.sort_by_key(|t| last.iter().position(|l| l == t).map_or(0, |i| i + 1));
     let mut ids = Vec::new();
     for name in ["a", "b"] {
         let (tenant, user) = (new_uuid(), new_uuid());

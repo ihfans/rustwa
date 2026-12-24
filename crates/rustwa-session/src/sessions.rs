@@ -326,6 +326,16 @@ async fn lock(tx: &mut TenantTx, id: Uuid) -> Result<(Session, bool), Error> {
     Ok((get(tx, id).await?, leased))
 }
 
+/// Lock a session in order to queue messages for it. One that is not meant to be connected is
+/// refused with `SESSION_NOT_CONNECTED`; one that is only interrupted is fine, the messages wait.
+pub async fn lock_for_sending(tx: &mut TenantTx, id: Uuid) -> Result<Session, Error> {
+    let (session, _) = lock(tx, id).await?;
+    if !session.wanted {
+        return Err(ErrorCode::SessionNotConnected.into());
+    }
+    Ok(session)
+}
+
 /// Go to another state and record the event. Entering `CONNECTED` and leaving it also set the
 /// matching timestamps. Returns `false` when the session is already there; a transition that the
 /// lifecycle does not know is a `CONFLICT`.
@@ -584,7 +594,7 @@ pub async fn load_reference(
     REFERENCE.load(tx, kms, id).await
 }
 
-/// Delete a session that no worker holds. Its secrets are gone at once; the row stays for the
+/// Delete a session that no worker holds. Queued messages fail. Its secrets are gone at once; the row stays for the
 /// history until it is purged. This does not unlink the phone: log out first.
 pub async fn delete(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let tenant_id = tx.tenant_id();
@@ -601,6 +611,7 @@ pub async fn delete(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     if leased {
         return Err(conflict("session_in_use"));
     }
+    rustwa_messaging::queue::abandon(tx, id).await?;
     sqlx::query(
         "UPDATE sessions
          SET deleted_at = now(), updated_at = now(), status = 'STOPPED',

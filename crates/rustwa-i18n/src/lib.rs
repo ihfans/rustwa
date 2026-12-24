@@ -245,6 +245,10 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
             "It is not known whether the message was sent. Check before sending it again.",
             "Belum diketahui apakah pesan terkirim. Periksa dulu sebelum mengirim ulang.",
         ),
+        "MESSAGE_EXPIRED" => (
+            "The message could not be sent in time and was dropped.",
+            "Pesan tidak sempat terkirim pada waktunya dan dibatalkan.",
+        ),
         "SERVICE_UNAVAILABLE" => (
             "The service is temporarily unavailable.",
             "Layanan sedang tidak tersedia.",

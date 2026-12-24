@@ -24,6 +24,7 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
     const USERS: &[&str] = &["owner", "admin"];
     const KEYS: &[&str] = &["owner", "admin", "developer"];
     const SESSION_READ: &[&str] = &["owner", "admin", "developer", "marketer", "agent", "viewer"];
+    const MESSAGES: &[&str] = &["owner", "admin", "developer", "agent"];
     const READ: &[&str] = &[
         "platform_owner",
         "platform_admin",
@@ -56,6 +57,14 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("GET /v1/sessions/{id}/status", SESSION_READ),
         ("GET /v1/sessions/{id}/qr", KEYS),
         ("POST /v1/sessions/{id}/pairing-code", KEYS),
+        ("POST /v1/sessions/{id}/messages", MESSAGES),
+        ("POST /v1/sessions/{id}/messages/bulk", MESSAGES),
+        ("GET /v1/messages", MESSAGES),
+        ("GET /v1/messages/{id}", MESSAGES),
+        ("POST /v1/messages/{id}/retry", MESSAGES),
+        ("GET /v1/conversations", MESSAGES),
+        ("GET /v1/conversations/{id}", MESSAGES),
+        ("GET /v1/conversations/{id}/messages", MESSAGES),
         ("GET /v1/audit-logs", USERS),
         ("GET /v1/security/settings", USERS),
         ("PATCH /v1/security/settings", USERS),
@@ -95,7 +104,10 @@ fn name(d: &RouteDecl) -> String {
 
 /// Routes that accept an API key with the right permission.
 fn key_routes(route: &str) -> bool {
-    route == "GET /v1/audit-logs" || route.contains(" /v1/sessions")
+    route == "GET /v1/audit-logs"
+        || [" /v1/sessions", " /v1/messages", " /v1/conversations"]
+            .iter()
+            .any(|path| route.contains(path))
 }
 
 /// Path with an ID that exists nowhere.
@@ -112,6 +124,10 @@ fn concrete(d: &RouteDecl) -> String {
         IdPrefix::Tenant
     } else if d.path.starts_with("/v1/sessions/") {
         IdPrefix::Session
+    } else if d.path.starts_with("/v1/messages/") {
+        IdPrefix::Message
+    } else if d.path.starts_with("/v1/conversations/") {
+        IdPrefix::Conversation
     } else {
         IdPrefix::LoginSession
     };

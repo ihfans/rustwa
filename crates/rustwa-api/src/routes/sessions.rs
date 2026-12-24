@@ -211,7 +211,10 @@ fn kms(state: &AppState) -> Result<&dyn KeyManagementProvider, ApiError> {
 }
 
 /// `PROVIDER_DISABLED` when this instance does not have the provider.
-fn capabilities(state: &AppState, provider: ProviderType) -> Result<CapabilitySet, ApiError> {
+pub(super) fn capabilities(
+    state: &AppState,
+    provider: ProviderType,
+) -> Result<CapabilitySet, ApiError> {
     Ok(state
         .providers()
         .capabilities(provider)

@@ -1,0 +1,27 @@
+[package]
+name = "rustwa-messaging"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-events.workspace = true
+rustwa-jobs.workspace = true
+rustwa-provider.workspace = true
+rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+time.workspace = true
+tracing.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

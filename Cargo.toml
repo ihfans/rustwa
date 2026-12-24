@@ -30,6 +30,7 @@ rustwa-tenancy = { path = "crates/rustwa-tenancy" }
 rustwa-auth = { path = "crates/rustwa-auth" }
 rustwa-provider = { path = "crates/rustwa-provider" }
 rustwa-events = { path = "crates/rustwa-events" }
+rustwa-messaging = { path = "crates/rustwa-messaging" }
 rustwa-session = { path = "crates/rustwa-session" }
 rustwa-api = { path = "crates/rustwa-api" }
 

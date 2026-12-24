@@ -15,6 +15,7 @@ rustwa-core.workspace = true
 rustwa-crypto.workspace = true
 rustwa-events.workspace = true
 rustwa-jobs.workspace = true
+rustwa-messaging.workspace = true
 rustwa-observability.workspace = true
 rustwa-provider.workspace = true
 rustwa-storage.workspace = true

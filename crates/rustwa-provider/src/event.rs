@@ -14,6 +14,11 @@ const MAX_SENDER_NAME_CHARS: usize = 256;
 const MAX_EMOJI_CHARS: usize = 64;
 const MAX_ID_BYTES: usize = 1024;
 
+/// Whether an ID assigned by a provider can be stored and looked up.
+pub(crate) fn is_usable_id(id: &str) -> bool {
+    (1..=MAX_ID_BYTES).contains(&id.len()) && !id.contains('\0')
+}
+
 /// State of a connection while it is open. The end is [`ProviderEvent::Closed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,7 +123,14 @@ pub struct InboundMessage {
     pub at: OffsetDateTime,
 }
 
+/// Cut `text`. PostgreSQL cannot store NUL, and a message that cannot be stored would block all
+/// later ones.
 fn truncate(text: String, max: usize) -> String {
+    let text = if text.contains('\0') {
+        text.replace('\0', "\u{fffd}")
+    } else {
+        text
+    };
     match text.char_indices().nth(max) {
         Some((end, _)) => text[..end].to_owned(),
         None => text,
@@ -183,16 +195,16 @@ pub enum ProviderEvent {
 }
 
 impl ProviderEvent {
-    fn has_oversized_id(&self) -> bool {
-        let too_long = |id: &str| id.len() > MAX_ID_BYTES;
+    fn has_unusable_id(&self) -> bool {
+        let unusable = |id: &str| !is_usable_id(id);
         match self {
             Self::MessageReceived(m) => {
-                too_long(&m.external_id)
-                    || m.group.clone().is_some_and(|g| too_long(&g.into_inner()))
+                unusable(&m.external_id)
+                    || m.group.clone().is_some_and(|g| unusable(&g.into_inner()))
                     || matches!(&m.content, InboundContent::Reaction { external_id, .. }
-                                if too_long(external_id))
+                                if unusable(external_id))
             }
-            Self::DeliveryUpdated(u) => too_long(&u.external_id),
+            Self::DeliveryUpdated(u) => unusable(&u.external_id),
             _ => false,
         }
     }
@@ -223,10 +235,11 @@ pub struct EventSender {
 impl EventSender {
     /// Returns `false` when nobody listens any more. Close the connection then.
     ///
-    /// An event with an oversized ID is dropped: a cut ID would match the wrong message.
+    /// An event with an ID that is empty, oversized, or contains NUL is dropped: a changed ID would
+    /// match the wrong message.
     pub async fn send(&self, event: ProviderEvent) -> bool {
-        if event.has_oversized_id() {
-            tracing::warn!("provider event with an oversized ID dropped");
+        if event.has_unusable_id() {
+            tracing::warn!("provider event with an unusable ID dropped");
             return !self.events.is_closed();
         }
         self.events.send(event).await.is_ok()
@@ -326,7 +339,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn events_with_oversized_ids_are_dropped() {
+    async fn events_with_unusable_ids_are_dropped() {
         let message = |id: &str, target: &str| {
             let content = InboundContent::Reaction {
                 external_id: target.into(),
@@ -341,6 +354,8 @@ mod tests {
             message(&long, "a"),
             message("a", &long),
             message("a", "b").in_group(long.clone()),
+            message("", "b"),
+            message("a\0", "b"),
             message("good", "b"),
         ] {
             assert!(tx.send(ProviderEvent::MessageReceived(m)).await);
@@ -361,5 +376,6 @@ mod tests {
     fn oversized_input_is_cut_on_a_character_boundary() {
         assert_eq!(truncate("ééé".into(), 2), "éé");
         assert_eq!(truncate("ab".into(), 2), "ab");
+        assert_eq!(truncate("a\0b".into(), 9), "a\u{fffd}b");
     }
 }

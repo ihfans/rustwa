@@ -112,6 +112,8 @@ pub enum PlatformAccess<'a> {
     MailDelivery,
     /// Finding sessions that need a worker, and taking their lease.
     SessionLease,
+    /// Finding messages that expired in the queue, and removing old idempotency keys.
+    MessageHousekeeping,
     /// Creating the first administrator and tenant.
     Setup,
     /// A handler acting for a user whose platform role was confirmed by the database.
@@ -134,6 +136,7 @@ impl PlatformAccess<'_> {
             PlatformAccess::PasswordReset => "password_reset",
             PlatformAccess::MailDelivery => "mail_delivery",
             PlatformAccess::SessionLease => "session_lease",
+            PlatformAccess::MessageHousekeeping => "message_housekeeping",
             PlatformAccess::Setup => "setup",
             PlatformAccess::PlatformRole(_) => "platform_role",
             PlatformAccess::Maintenance => "maintenance",

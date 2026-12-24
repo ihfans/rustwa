@@ -8,7 +8,12 @@ use std::time::Duration;
 
 use rustwa_core::{Error, IdPrefix, PrefixedId, SecretBytes};
 use rustwa_crypto::KeyManagementProvider;
-use rustwa_provider::{AccountIdentity, PairingData, PhoneNumber, ProviderError, ProviderType};
+use rustwa_messaging::queue::{self, Next};
+use rustwa_observability::names;
+use rustwa_provider::{
+    AccountIdentity, DeliveryUpdate, InboundMessage, PairingData, PhoneNumber, ProviderError,
+    ProviderType, SendOutcome,
+};
 use rustwa_storage::PgPool;
 use rustwa_storage::audit::{self, ActorType, NewAuditEntry};
 use rustwa_tenancy::{PlatformAccess, TenantContext, TenantTx, db_err, platform_tx, tenant_tx};
@@ -187,6 +192,8 @@ pub(crate) async fn begin(
         return Ok(None);
     };
     let id = claim.session_id;
+    // Whoever was sending before is gone.
+    queue::interrupt(&mut tx, id).await?;
     let session = sessions::get(&mut tx, id).await?;
     let resuming = held.has_reference && session.status.can_become(S::Reconnecting)
         || session.status == S::Reconnecting;
@@ -225,6 +232,7 @@ pub(crate) enum Change {
     Pairing(PairingData),
     Paired(AccountIdentity),
     Credentials(SecretBytes),
+    Received(InboundMessage),
 }
 
 /// Store a change. Returns `false` when the lease is lost.
@@ -266,6 +274,11 @@ pub(crate) async fn apply(
         Change::Credentials(secret) => {
             sessions::replace_reference(&mut tx, kms, id, Some(secret)).await?;
         }
+        Change::Received(message) => {
+            if queue::receive(&mut tx, id, message).await? {
+                metrics::counter!(names::MESSAGES_RECEIVED_TOTAL).increment(1);
+            }
+        }
         Change::Paired(identity) => {
             sqlx::query(
                 "UPDATE sessions
@@ -285,6 +298,62 @@ pub(crate) async fn apply(
     }
     tx.commit().await?;
     Ok(true)
+}
+
+/// Take the next message to send. After a failed call, `release` names the messages that are
+/// really being sent: others were taken without the sender knowing. `None` when the lease is
+/// lost.
+pub(crate) async fn next_message(
+    pool: &PgPool,
+    claim: &Claim,
+    allow_bulk: bool,
+    release: Option<&[Uuid]>,
+) -> Result<Option<Next>, Error> {
+    let Some((mut tx, held)) = fenced(pool, claim).await? else {
+        return Ok(None);
+    };
+    // The connection is about to be closed.
+    if !held.wanted || held.generation != claim.generation {
+        return Ok(Some(Next::Idle(None)));
+    }
+    if let Some(in_flight) = release {
+        queue::release(&mut tx, claim.session_id, in_flight).await?;
+    }
+    let next = queue::next(&mut tx, claim.session_id, allow_bulk).await?;
+    tx.commit().await?;
+    Ok(Some(next))
+}
+
+/// Store the outcome of a send. Returns `false` when the lease is lost.
+pub(crate) async fn record_send(
+    pool: &PgPool,
+    claim: &Claim,
+    id: Uuid,
+    attempt: i32,
+    outcome: &SendOutcome,
+    policy: &rustwa_messaging::RetryPolicy,
+) -> Result<bool, Error> {
+    let Some((mut tx, _)) = fenced(pool, claim).await? else {
+        return Ok(false);
+    };
+    queue::record(&mut tx, claim.session_id, id, attempt, outcome, policy).await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// Store a delivery report. `Some(false)` when it has to wait for the outcome of a send, `None`
+/// when the lease is lost.
+pub(crate) async fn apply_delivery(
+    pool: &PgPool,
+    claim: &Claim,
+    update: &DeliveryUpdate,
+) -> Result<Option<bool>, Error> {
+    let Some((mut tx, _)) = fenced(pool, claim).await? else {
+        return Ok(None);
+    };
+    let applied = queue::apply_update(&mut tx, claim.session_id, update).await?;
+    tx.commit().await?;
+    Ok(Some(applied))
 }
 
 async fn audit(tx: &mut TenantTx, claim: &Claim, action: &str) -> Result<(), Error> {
@@ -361,6 +430,7 @@ pub(crate) async fn finish(
         return Ok(false);
     };
     let id = claim.session_id;
+    queue::interrupt(&mut tx, id).await?;
     let superseded = held.generation != claim.generation;
     let forget = matches!(
         outcome,

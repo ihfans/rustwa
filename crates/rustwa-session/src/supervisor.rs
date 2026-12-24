@@ -6,28 +6,32 @@
 //! outcome and gives the lease back. A retry is a new claim, by any worker, once it is due. All
 //! state is in the database, so a restart or a crash loses none of it.
 //!
+//! The same task sends the messages of its session: see [`Task::deliver`].
+//!
 //! A worker that cannot renew a lease closes the connection before the lease runs out, so two
 //! workers never hold the same session.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::panic::AssertUnwindSafe;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use futures_util::FutureExt;
+use futures_util::stream::FuturesUnordered;
+use futures_util::{FutureExt, StreamExt};
 use rustwa_core::Error;
 use rustwa_crypto::KeyManagementProvider;
 use rustwa_jobs::BackoffPolicy;
+use rustwa_messaging::queue::{self, Next, Outgoing};
 use rustwa_observability::names;
 use rustwa_provider::{
-    Capability, CloseReason, ConnectRequest, ConnectionStatus, DisconnectMode, ErrorClass,
-    EventStream, PairingMethod, ProviderConnection, ProviderError, ProviderErrorCode,
-    ProviderEvent, ProviderRegistry, SessionRef,
+    Capability, CloseReason, ConnectRequest, ConnectionStatus, DeliveryUpdate, DisconnectMode,
+    ErrorClass, EventStream, PairingMethod, ProviderConnection, ProviderError, ProviderErrorCode,
+    ProviderEvent, ProviderRegistry, SendOutcome, SessionRef,
 };
 use rustwa_storage::PgPool;
 use sqlx::postgres::PgListener;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
@@ -41,6 +45,18 @@ use crate::sessions::{NOTIFY_CHANNEL, SessionStatus};
 const CLAIM_BATCH: usize = 20;
 /// Time for the provider to end its events after a disconnect.
 const CLOSE_GRACE: Duration = Duration::from_secs(12);
+/// Time for sends under way to be answered before the connection is closed.
+const SEND_GRACE: Duration = Duration::from_secs(5);
+/// Messages of one session handed to the provider at the same time, each to another chat.
+const MAX_SENDING: usize = 4;
+/// Bulk messages leave room, so that a one-time code never waits for all of them.
+const MAX_SENDING_BULK: usize = 3;
+/// Longest time a provider can stop the sender of a session with a rate limit.
+const MAX_RATE_LIMIT_PAUSE: Duration = Duration::from_secs(600);
+/// Delivery reports kept until the send they belong to is answered.
+const MAX_EARLY_UPDATES: usize = 64;
+/// How often to end expired messages and remove old idempotency keys.
+const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(60);
 /// Attempts to store one event before the connection is given up.
 const STORE_ATTEMPTS: u32 = 20;
 const STORE_RETRY: Duration = Duration::from_secs(1);
@@ -58,6 +74,9 @@ pub struct SupervisorConfig {
     pub stable_after: Duration,
     /// How often to look whether a provider that was switched off is back.
     pub switched_off_retry: Duration,
+    /// How often to look for messages when no notification arrives.
+    pub outbox_poll: Duration,
+    pub send_retry: rustwa_messaging::RetryPolicy,
     /// Time for all sessions to close on shutdown.
     pub shutdown_grace: Duration,
 }
@@ -80,6 +99,8 @@ impl SupervisorConfig {
             },
             stable_after: Duration::from_secs(60),
             switched_off_retry: Duration::from_secs(60),
+            outbox_poll: Duration::from_secs(15),
+            send_retry: rustwa_messaging::RetryPolicy::default(),
             shutdown_grace: Duration::from_secs(30),
         }
     }
@@ -104,10 +125,18 @@ struct Shared {
     kms: Arc<dyn KeyManagementProvider>,
     providers: Arc<ProviderRegistry>,
     config: SupervisorConfig,
-    /// Wakes the task of a session when a command for it arrives.
-    held: Mutex<HashMap<Uuid, Arc<Notify>>>,
+    held: Mutex<HashMap<Uuid, Arc<Signals>>>,
     /// Wakes the loop that takes leases.
     wake: Notify,
+}
+
+/// Wake the task of a session.
+#[derive(Default)]
+struct Signals {
+    /// There is a command.
+    command: Notify,
+    /// There is a message to send.
+    outbox: Notify,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -144,6 +173,7 @@ impl Supervisor {
             "session supervisor started"
         );
         let listener = tokio::spawn(listen(shared.clone()));
+        let housekeeping = tokio::spawn(housekeeping(shared.pool.clone()));
         let mut tasks: JoinSet<()> = JoinSet::new();
 
         while !shutdown.is_cancelled() {
@@ -169,7 +199,8 @@ impl Supervisor {
                             let span = info_span!("session", session_id = %claim.session_id,
                                 tenant_id = %claim.ctx.tenant_id());
                             let task = Task {
-                                nudge: Arc::default(),
+                                signals: Arc::default(),
+                                early: Mutex::default(),
                                 deadline: Mutex::new(claimed_at + config.usable()),
                                 shared: shared.clone(),
                                 shutdown: shutdown.clone(),
@@ -193,6 +224,7 @@ impl Supervisor {
         }
 
         listener.abort();
+        housekeeping.abort();
         info!(sessions = tasks.len(), "closing sessions");
         let closed = timeout(config.shutdown_grace, async {
             while tasks.join_next().await.is_some() {}
@@ -216,7 +248,9 @@ async fn listen(shared: Arc<Shared>) {
     loop {
         let result: Result<(), sqlx::Error> = async {
             let mut listener = PgListener::connect_with(&shared.pool).await?;
-            listener.listen(NOTIFY_CHANNEL).await?;
+            listener
+                .listen_all([NOTIFY_CHANNEL, rustwa_messaging::NOTIFY_CHANNEL])
+                .await?;
             loop {
                 let notification = listener.recv().await?;
                 let held = notification
@@ -224,8 +258,12 @@ async fn listen(shared: Arc<Shared>) {
                     .parse::<Uuid>()
                     .ok()
                     .and_then(|id| lock(&shared.held).get(&id).cloned());
+                let is_message = notification.channel() == rustwa_messaging::NOTIFY_CHANNEL;
                 match held {
-                    Some(nudge) => nudge.notify_one(),
+                    Some(signals) if is_message => signals.outbox.notify_one(),
+                    Some(signals) => signals.command.notify_one(),
+                    // The session is not open here, or not at all. The message waits.
+                    None if is_message => {}
                     None => shared.wake.notify_one(),
                 }
             }
@@ -235,6 +273,20 @@ async fn listen(shared: Arc<Shared>) {
             warn!(error = %e, "session listener failed; relying on polling");
         }
         sleep(Duration::from_secs(5)).await;
+    }
+}
+
+async fn housekeeping(pool: PgPool) {
+    loop {
+        sleep(HOUSEKEEPING_INTERVAL).await;
+        match queue::sweep(&pool).await {
+            Ok(0) => {}
+            Ok(ended) => info!(ended, "expired messages ended"),
+            Err(e) => warn!(error = %e, "cannot end expired messages"),
+        }
+        if let Err(e) = rustwa_messaging::idempotency::purge(&pool).await {
+            warn!(error = %e, "cannot remove old idempotency keys");
+        }
     }
 }
 
@@ -263,6 +315,15 @@ enum End {
     LeaseLost,
 }
 
+/// Why the sender of a session stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SenderEnd {
+    /// It was told to, and every send is answered and stored.
+    Drained,
+    NotStored,
+    LeaseLost,
+}
+
 const TENANT_SUSPENDED: Fault = Fault::new("TENANT_SUSPENDED", None);
 const SWITCHED_OFF: Fault = Fault::new("PROVIDER_DISABLED", Some("switched_off"));
 const NOT_STORED: Fault = Fault::new("INTERNAL_ERROR", Some("not_stored"));
@@ -272,7 +333,9 @@ const CRASHED: Fault = Fault::new("INTERNAL_ERROR", Some("crashed"));
 struct Task {
     shared: Arc<Shared>,
     claim: Claim,
-    nudge: Arc<Notify>,
+    signals: Arc<Signals>,
+    /// Delivery reports that came before the answer to their send.
+    early: Mutex<VecDeque<DeliveryUpdate>>,
     /// Until when the lease may be relied on.
     deadline: Mutex<Instant>,
     shutdown: CancellationToken,
@@ -281,7 +344,7 @@ struct Task {
 impl Task {
     async fn run(self) {
         let id = self.claim.session_id;
-        lock(&self.shared.held).insert(id, self.nudge.clone());
+        lock(&self.shared.held).insert(id, self.signals.clone());
         // A panic, for example in a provider, ends this attempt only.
         let outcome = AssertUnwindSafe(self.attempt())
             .catch_unwind()
@@ -295,7 +358,7 @@ impl Task {
             Some(outcome) => self.finish(&outcome).await,
         }
         let mut held = lock(&self.shared.held);
-        if held.get(&id).is_some_and(|n| Arc::ptr_eq(n, &self.nudge)) {
+        if held.get(&id).is_some_and(|s| Arc::ptr_eq(s, &self.signals)) {
             held.remove(&id);
         }
         drop(held);
@@ -363,9 +426,40 @@ impl Task {
             Err(outcome) => return Some(outcome),
         };
 
-        let mut pump = pin!(self.pump(events));
+        let online = watch::Sender::new(false);
+        let drain = CancellationToken::new();
+        let mut pump = pin!(self.pump(events, &online));
+        let mut sender = pin!(self.deliver(&connection, online.subscribe(), &drain));
         let intent = tokio::select! {
-            end = &mut pump => return self.ended(end, None),
+            end = &mut pump => {
+                // A closed connection answers all open sends. Store those answers.
+                drain.cancel();
+                // A renewal under way may hold the lock on the session row that the sender
+                // needs, so it has to go on.
+                let storing = async {
+                    let mut keeping = true;
+                    loop {
+                        tokio::select! {
+                            end = &mut sender => return end,
+                            intent = &mut keeper, if keeping => {
+                                if intent == Intent::LeaseLost {
+                                    return SenderEnd::LeaseLost;
+                                }
+                                keeping = false;
+                            }
+                        }
+                    }
+                };
+                let stored = timeout_at(self.deadline(), storing).await;
+                if stored == Ok(SenderEnd::LeaseLost) {
+                    return None;
+                }
+                return self.ended(end, None);
+            }
+            // It only stops on its own when it has to.
+            end = &mut sender => {
+                return (end != SenderEnd::LeaseLost).then(|| failed(NOT_STORED));
+            }
             intent = &mut keeper => intent,
         };
         debug!(?intent, "closing session connection");
@@ -377,10 +471,40 @@ impl Task {
         } else {
             DisconnectMode::KeepSession
         };
+        // Let sends under way finish, otherwise nobody knows whether they arrived.
+        drain.cancel();
+        let left = self.deadline().saturating_duration_since(Instant::now());
+        let mut sent = None;
+        let mut closed = None;
+        let draining = async {
+            tokio::select! {
+                end = &mut sender => sent = Some(end),
+                end = &mut pump => closed = Some(end),
+            }
+        };
+        // A slow one becomes unknown when the connection closes.
+        let _ = timeout(SEND_GRACE.min(left / 2), draining).await;
         // Keep storing events meanwhile: new credentials may be among them.
-        let closing = async { tokio::join!(connection.disconnect(mode), &mut pump) };
+        let closing = async {
+            tokio::join!(
+                connection.disconnect(mode),
+                async {
+                    match closed {
+                        Some(end) => end,
+                        None => pump.await,
+                    }
+                },
+                async {
+                    match sent {
+                        Some(end) => end,
+                        None => sender.await,
+                    }
+                },
+            )
+        };
         match timeout_at(self.deadline().min(Instant::now() + CLOSE_GRACE), closing).await {
-            Ok((result, end)) => self.ended(end, Some((intent, result))),
+            Ok((_, _, SenderEnd::LeaseLost)) => None,
+            Ok((result, end, _)) => self.ended(end, Some((intent, result))),
             Err(_) => {
                 warn!("provider did not end its events after disconnect");
                 let result = Err(ProviderErrorCode::Timeout.into());
@@ -439,7 +563,7 @@ impl Task {
             }
             tokio::select! {
                 () = self.shutdown.cancelled() => {}
-                () = self.nudge.notified() => {}
+                () = self.signals.command.notified() => {}
                 () = sleep(config.renew_interval()) => {}
             }
         }
@@ -489,7 +613,7 @@ impl Task {
     }
 
     /// Store what the provider reports until the connection ends.
-    async fn pump(&self, mut events: EventStream) -> End {
+    async fn pump(&self, mut events: EventStream, online: &watch::Sender<bool>) -> End {
         let mut connected_since = None;
         while let Some(event) = events.recv().await {
             let change = match event {
@@ -518,14 +642,27 @@ impl Task {
                         connected_since,
                     };
                 }
-                // There is no message store yet. Say so instead of losing them silently.
-                other => {
-                    warn!(event = event_name(&other), "provider event not stored");
+                ProviderEvent::MessageReceived(message) => Change::Received(message),
+                ProviderEvent::DeliveryUpdated(update) => match self.delivered(update).await {
+                    Ok(true) => continue,
+                    Ok(false) => return End::LeaseLost,
+                    Err(e) => {
+                        error!(error = %e, "delivery report cannot be stored; closing the connection");
+                        return End::NotStored;
+                    }
+                },
+                // Say so instead of losing it silently.
+                _ => {
+                    warn!("provider event of an unknown kind not stored");
                     continue;
                 }
             };
             match self.store(&change).await {
-                Ok(true) => {}
+                Ok(true) => {
+                    if let Change::Status(status) = change {
+                        online.send_replace(status == SessionStatus::Connected);
+                    }
+                }
                 Ok(false) => return End::LeaseLost,
                 Err(e) => {
                     error!(error = %e, "session event cannot be stored; closing the connection");
@@ -540,18 +677,179 @@ impl Task {
     }
 
     async fn store(&self, change: &Change) -> Result<bool, Error> {
-        let mut attempt = 1;
+        let shared = &self.shared;
+        persist(|| leases::apply(&shared.pool, &*shared.kms, &self.claim, change)).await
+    }
+
+    /// Store a delivery report. Returns `false` when the lease is lost.
+    async fn delivered(&self, update: DeliveryUpdate) -> Result<bool, Error> {
+        // Keep it before looking for the message: the send may be answered right after, and then
+        // finds it here.
+        {
+            let mut early = lock(&self.early);
+            if early.len() >= MAX_EARLY_UPDATES {
+                early.pop_front();
+            }
+            early.push_back(update.clone());
+        }
+        let applied =
+            persist(|| leases::apply_delivery(&self.shared.pool, &self.claim, &update)).await?;
+        if applied == Some(true) {
+            lock(&self.early).retain(|u| *u != update);
+        }
+        Ok(applied.is_some())
+    }
+
+    /// Send the queued messages of the session while it is connected, until `drain`.
+    ///
+    /// The outcome of each send is stored as part of it. A worker that dies in between leaves the
+    /// message as `PROCESSING`, which the next one turns into `UNKNOWN`.
+    async fn deliver(
+        &self,
+        connection: &ProviderConnection,
+        mut online: watch::Receiver<bool>,
+        drain: &CancellationToken,
+    ) -> SenderEnd {
+        let mut sending = FuturesUnordered::new();
+        // Message and whether it is a bulk message.
+        let mut in_flight: Vec<(Uuid, bool)> = Vec::new();
+        let mut paused_until: Option<Instant> = None;
+        let mut failures = 0;
+        let mut finished = Vec::new();
         loop {
-            let done = leases::apply(&self.shared.pool, &*self.shared.kms, &self.claim, change);
-            match done.await {
-                Err(e) if attempt < STORE_ATTEMPTS => {
-                    warn!(error = %e, attempt, "cannot store a session event; trying again");
-                    attempt += 1;
-                    sleep(STORE_RETRY).await;
+            for (id, done) in finished.drain(..) {
+                in_flight.retain(|(other, _)| *other != id);
+                match done {
+                    Ok(None) => {}
+                    Ok(Some(pause)) => paused_until = Some(Instant::now() + pause),
+                    Err(end) => return end,
                 }
-                done => return done,
+            }
+            let now = Instant::now();
+            let mut wait = self.shared.config.outbox_poll;
+            if let Some(until) = paused_until.filter(|until| *until > now) {
+                wait = wait.min(until - now);
+            } else if *online.borrow_and_update()
+                && !drain.is_cancelled()
+                && sending.len() < MAX_SENDING
+            {
+                let bulk = in_flight.iter().filter(|(_, bulk)| *bulk).count();
+                let ids: Vec<Uuid> = in_flight.iter().map(|(id, _)| *id).collect();
+                let mut next = pin!(leases::next_message(
+                    &self.shared.pool,
+                    &self.claim,
+                    bulk < MAX_SENDING_BULK,
+                    (failures > 0).then_some(&ids),
+                ));
+                // The sends must go on meanwhile: one that is storing its outcome holds the lock
+                // on the session row that this query waits for.
+                let next = loop {
+                    tokio::select! {
+                        next = &mut next => break next,
+                        Some(done) = sending.next(), if !sending.is_empty() => finished.push(done),
+                    }
+                };
+                match next {
+                    Ok(Some(Next::Send(outgoing))) => {
+                        failures = 0;
+                        in_flight.push((outgoing.id, outgoing.bulk));
+                        sending.push(self.send(connection, outgoing));
+                        continue;
+                    }
+                    Ok(Some(Next::Idle(due))) => {
+                        failures = 0;
+                        wait = wait.min(due.unwrap_or(wait));
+                    }
+                    Ok(None) => return SenderEnd::LeaseLost,
+                    Err(e) => {
+                        failures += 1;
+                        if failures >= STORE_ATTEMPTS {
+                            error!(error = %e, "cannot read messages; closing the connection");
+                            return SenderEnd::NotStored;
+                        }
+                        warn!(error = %e, "cannot read messages; trying again");
+                        wait = STORE_RETRY;
+                    }
+                }
+            }
+            if !finished.is_empty() {
+                continue;
+            }
+            if drain.is_cancelled() && sending.is_empty() {
+                return SenderEnd::Drained;
+            }
+            tokio::select! {
+                Some(done) = sending.next(), if !sending.is_empty() => finished.push(done),
+                () = drain.cancelled(), if !drain.is_cancelled() => {}
+                () = self.signals.outbox.notified() => {}
+                Ok(()) = online.changed() => {}
+                () = sleep(wait) => {}
             }
         }
+    }
+
+    /// Send one message and store the outcome. `Some` time to pause when the provider asks for it.
+    async fn send(
+        &self,
+        connection: &ProviderConnection,
+        outgoing: Box<Outgoing>,
+    ) -> (Uuid, Result<Option<Duration>, SenderEnd>) {
+        let shared = &self.shared;
+        let Outgoing { id, attempt, .. } = *outgoing;
+        let outcome = connection.send(&outgoing.message).await;
+        let (label, pause) = match &outcome {
+            SendOutcome::Accepted(_) => ("accepted", None),
+            SendOutcome::Unknown(_) => ("unknown", None),
+            SendOutcome::NotSent(err) => (
+                "not_sent",
+                err.retry_after()
+                    .filter(|_| err.code() == ProviderErrorCode::RateLimited)
+                    .map(|pause| pause.min(MAX_RATE_LIMIT_PAUSE)),
+            ),
+        };
+        metrics::counter!(names::MESSAGE_SENDS_TOTAL, "outcome" => label).increment(1);
+        let policy = &shared.config.send_retry;
+        let stored = persist(|| {
+            leases::record_send(&shared.pool, &self.claim, id, attempt, &outcome, policy)
+        });
+        let result = match stored.await {
+            Ok(true) => self.replay_early(id, &outcome).await.map(|()| pause),
+            Ok(false) => Err(SenderEnd::LeaseLost),
+            Err(e) => {
+                error!(error = %e, message_id = %id, "outcome of a send cannot be stored");
+                Err(SenderEnd::NotStored)
+            }
+        };
+        (id, result)
+    }
+
+    /// Apply the delivery reports that were faster than the answer to this send.
+    async fn replay_early(&self, id: Uuid, outcome: &SendOutcome) -> Result<(), SenderEnd> {
+        let external_id = match outcome {
+            SendOutcome::Accepted(accepted) => Some(&accepted.external_id),
+            SendOutcome::Unknown(unknown) => unknown.external_id.as_ref(),
+            SendOutcome::NotSent(_) => None,
+        };
+        let mut matching = Vec::new();
+        lock(&self.early).retain(|update| {
+            let matches = update.client_ref == Some(id) || Some(&update.external_id) == external_id;
+            if matches {
+                matching.push(update.clone());
+            }
+            !matches
+        });
+        for update in matching {
+            match persist(|| leases::apply_delivery(&self.shared.pool, &self.claim, &update)).await
+            {
+                Ok(Some(_)) => {}
+                Ok(None) => return Err(SenderEnd::LeaseLost),
+                Err(e) => {
+                    error!(error = %e, "delivery report cannot be stored");
+                    return Err(SenderEnd::NotStored);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Outcome once the events have ended. `closing` when this worker closed the connection.
@@ -613,11 +911,21 @@ impl Task {
     }
 }
 
-fn event_name(event: &ProviderEvent) -> &'static str {
-    match event {
-        ProviderEvent::MessageReceived(_) => "message_received",
-        ProviderEvent::DeliveryUpdated(_) => "delivery_updated",
-        _ => "other",
+/// Run a database operation until it works or it is time to give up. It must be safe to repeat.
+async fn persist<T, F>(operation: impl Fn() -> F) -> Result<T, Error>
+where
+    F: Future<Output = Result<T, Error>>,
+{
+    let mut attempt = 1;
+    loop {
+        match operation().await {
+            Err(e) if attempt < STORE_ATTEMPTS => {
+                warn!(error = %e, attempt, "cannot store a session event; trying again");
+                attempt += 1;
+                sleep(STORE_RETRY).await;
+            }
+            done => return done,
+        }
     }
 }
 

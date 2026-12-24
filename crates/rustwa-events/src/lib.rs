@@ -43,6 +43,16 @@ event_types! {
     /// Any other change of the session status.
     SessionStatusChanged => "session.status_changed",
     SessionDeleted => "session.deleted",
+    /// Message events name the message; the contents are read from there.
+    MessageQueued => "message.queued",
+    MessageSent => "message.sent",
+    MessageDelivered => "message.delivered",
+    MessageRead => "message.read",
+    MessageFailed => "message.failed",
+    /// Nobody knows whether it was sent. Another event follows if that becomes clear.
+    MessageUnknown => "message.unknown",
+    MessageReceived => "message.received",
+    MessageReaction => "message.reaction",
 }
 
 /// Current version of every event payload.

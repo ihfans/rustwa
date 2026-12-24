@@ -53,6 +53,7 @@ pub enum ErrorCode {
     RecipientUnreachable,
     MessageRejected,
     ResultUnknown,
+    MessageExpired,
     ServiceUnavailable,
     InternalError,
 }
@@ -100,6 +101,7 @@ impl ErrorCode {
         ErrorCode::RecipientUnreachable,
         ErrorCode::MessageRejected,
         ErrorCode::ResultUnknown,
+        ErrorCode::MessageExpired,
         ErrorCode::ServiceUnavailable,
         ErrorCode::InternalError,
     ];
@@ -147,6 +149,7 @@ impl ErrorCode {
             ErrorCode::RecipientUnreachable => "RECIPIENT_UNREACHABLE",
             ErrorCode::MessageRejected => "MESSAGE_REJECTED",
             ErrorCode::ResultUnknown => "RESULT_UNKNOWN",
+            ErrorCode::MessageExpired => "MESSAGE_EXPIRED",
             ErrorCode::ServiceUnavailable => "SERVICE_UNAVAILABLE",
             ErrorCode::InternalError => "INTERNAL_ERROR",
         }
@@ -181,7 +184,8 @@ impl ErrorCode {
             | ErrorCode::SetupAlreadyCompleted
             | ErrorCode::SessionNotConnected
             | ErrorCode::SessionLoggedOut
-            | ErrorCode::ResultUnknown => 409,
+            | ErrorCode::ResultUnknown
+            | ErrorCode::MessageExpired => 409,
             ErrorCode::LinkInvalid => 410,
             ErrorCode::PayloadTooLarge => 413,
             ErrorCode::UnsupportedMediaType => 415,

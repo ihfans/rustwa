@@ -54,6 +54,26 @@ impl TenantContext {
         .map_err(db_err)?;
         Ok(tenant_id.map(Self::trusted))
     }
+
+    /// Tenants and sessions with messages that expired in the queue, for the worker that ends
+    /// them. At most `limit`.
+    pub async fn for_expired_messages(
+        tx: &mut PlatformTx,
+        limit: i64,
+    ) -> Result<Vec<(Self, Uuid)>, Error> {
+        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT DISTINCT tenant_id, session_id FROM messages
+             WHERE status = 'QUEUED' AND expires_at <= now() LIMIT $1",
+        )
+        .bind(limit)
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(db_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|(tenant, session)| (Self::trusted(tenant), session))
+            .collect())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

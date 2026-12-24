@@ -7,6 +7,7 @@ use serde::Serialize;
 use tokio::time::timeout;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
+use crate::event::is_usable_id;
 use crate::{
     CapabilitySet, ConnectRequest, Connected, Connection, ConnectionStatus, DisconnectMode,
     EventStream, OutboundMessage, PairingMethod, Provider, ProviderError, ProviderErrorCode,
@@ -257,8 +258,12 @@ impl ProviderConnection {
     async fn dispatch(&self, message: &OutboundMessage) -> SendOutcome {
         match timeout(self.timeouts.send, self.connection.send(message)).await {
             Err(_) => SendOutcome::Unknown(UnknownOutcome::new(UnknownReason::Timeout)),
-            Ok(SendOutcome::Accepted(a)) if a.external_id.is_empty() => {
+            Ok(SendOutcome::Accepted(a)) if !is_usable_id(&a.external_id) => {
                 SendOutcome::Unknown(UnknownOutcome::new(UnknownReason::UnclearAnswer))
+            }
+            Ok(SendOutcome::Unknown(mut unknown)) => {
+                unknown.external_id = unknown.external_id.filter(|id| is_usable_id(id));
+                SendOutcome::Unknown(unknown)
             }
             Ok(SendOutcome::NotSent(err)) => err.into(),
             Ok(outcome) => outcome,

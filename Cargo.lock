@@ -2607,6 +2607,7 @@ dependencies = [
  "rustwa-core",
  "rustwa-crypto",
  "rustwa-i18n",
+ "rustwa-messaging",
  "rustwa-notifications",
  "rustwa-observability",
  "rustwa-provider",
@@ -2747,6 +2748,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustwa-messaging"
+version = "0.1.0"
+dependencies = [
+ "rustwa-core",
+ "rustwa-events",
+ "rustwa-jobs",
+ "rustwa-provider",
+ "rustwa-storage",
+ "rustwa-tenancy",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "time",
+ "tracing",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
 name = "rustwa-notifications"
 version = "0.1.0"
 dependencies = [
@@ -2832,6 +2853,7 @@ dependencies = [
  "rustwa-crypto",
  "rustwa-events",
  "rustwa-jobs",
+ "rustwa-messaging",
  "rustwa-observability",
  "rustwa-provider",
  "rustwa-storage",
