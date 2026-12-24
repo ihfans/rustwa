@@ -47,9 +47,9 @@ Opsi 1.
 | `tpl_` | template | `cmp_` | campaign |
 | `rcp_` | campaign recipient | `sch_` | schedule |
 | `req_` | request ID (bukan record DB) | `apr_` | approval |
-| `psk_` | passkey (sudah ada) | | |
+| `psk_` | passkey (sudah ada) | `inv_` | undangan anggota (sudah ada) |
 
-- Token rahasia memakai format lain yang tidak boleh tertukar dengan ID: API key `rwk_live_…`/`rwk_test_…`.
+- Token rahasia memakai format lain yang tidak boleh tertukar dengan ID: API key `rwk_live_…`/`rwk_test_…`, tautan undangan dan reset password `rwlink_…`.
 
 ### Konsekuensi
 

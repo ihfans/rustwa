@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Second factors: passkeys, authenticator apps (TOTP) and single-use recovery codes, for sign-in and for confirming sensitive actions. Adding or removing one ends all other sessions.
 - `GET` and `PATCH /v1/security/settings`: require two-step sign-in, idle timeout, longest session and IP allowlist per workspace. A change that would lock out the person making it is refused.
 - `rustwa-server user reset-mfa --email <address>` for someone who lost every second factor.
+- Email over SMTP (`RUSTWA_SMTP_URL`, `RUSTWA_SMTP_PASSWORD_FILE`, `RUSTWA_MAIL_FROM`), in English and Bahasa Indonesia, delivered by the job queue with retries.
+- Invitations: `POST /v1/users/invite`, list, resend and withdraw, and pages for the invited person to create an account or join with an existing one. Links work once, for 7 days, and only while the sender may still invite. Without a mail server the inviter gets the link to pass on.
+- Password reset by email, and `rustwa-server user password-link --email <address>` for instances without a mail server. A reset ends all sessions and keeps second factors.
+- Email notices for sign-ins from a new device or network, and for password and second factor changes.
 - Dashboard pages for sign-in, setup, members, API keys, active sessions, password change, audit log and admin tenants.
 - `RUSTWA_TRUSTED_PROXIES` for the real client address behind a reverse proxy.
 
@@ -26,7 +30,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In production the server refuses to start when its database role is a superuser or has `BYPASSRLS`, because such a role ignores tenant isolation. Use `rustwa_app` from `deploy/postgres/roles.sql`.
 - `/admin/v1/*` only accepts sessions signed in with a passkey (`PASSKEY_REQUIRED`), and sessions of platform staff end 8 hours after sign-in.
 - `POST /v1/auth/login` answers `mfa_required` with a short-lived token when the account has a second factor. Finish with `POST /v1/auth/login/mfa`.
-
-### Not available yet
-
-- Email invitations, password reset and sign-in notifications.

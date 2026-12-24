@@ -46,7 +46,7 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Identity | Tamper-evident audit log (`rustwa-server audit verify`) | ✅ |
 | Identity | Passkeys (required for platform admins), authenticator apps (TOTP), recovery codes | ✅ |
 | Identity | Workspace security policy: require two-step sign-in, idle timeout, session length, IP allowlist | ✅ |
-| Identity | Email invitations, password reset, sign-in notifications | 🗓 |
+| Identity | Email invitations, password reset, notices for new sign-ins and security changes | ✅ |
 | Security | Envelope encryption for credentials and session keys (used for authenticator app secrets so far) | 🚧 |
 | Messaging | Provider abstraction + sandbox provider for testing | 🗓 |
 | Messaging | Send/receive messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
@@ -173,7 +173,7 @@ Third-party notices: [NOTICE](NOTICE).
 - **Multi-tenant** - satu instalasi untuk banyak klien, data tiap klien terisolasi.
 - **Self-host** - data tetap di server Anda sendiri.
 
-**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, passkey, autentikator (TOTP), API key, peran, isolasi tenant, dan audit log sudah ada; fitur lain masih direncanakan.
+**Status:** pre-alpha, belum layak produksi. Fondasi inti (server, health check, antrian job, dashboard awal, bahasa Inggris & Indonesia, Docker, CI) serta akun, passkey, autentikator (TOTP), undangan email, reset kata sandi, API key, peran, isolasi tenant, dan audit log sudah ada; fitur lain masih direncanakan.
 
 **Mulai cepat:** `./scripts/dev-setup.sh`, lalu `cargo run -p rustwa-server -- serve`, (opsional) `pnpm -C web dev`, buka http://localhost:8080 dan masukkan token setup yang tercetak di log server. Untuk Docker Compose lihat [`deploy/README.md`](deploy/README.md).
 

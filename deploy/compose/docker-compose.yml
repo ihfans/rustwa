@@ -133,6 +133,9 @@ services:
       RUSTWA_AUTO_MIGRATE: "false"
       DATABASE_URL: postgres://rustwa_app@postgres:5432/rustwa?sslmode=disable
       RUSTWA_DATABASE_PASSWORD_FILE: /run/secrets/db_app_password
+      # Email opsional; password login ditambahkan lewat mail.yml.
+      RUSTWA_SMTP_URL: ${RUSTWA_SMTP_URL:-}
+      RUSTWA_MAIL_FROM: ${RUSTWA_MAIL_FROM:-}
     secrets:
       - master_key
       - db_app_password

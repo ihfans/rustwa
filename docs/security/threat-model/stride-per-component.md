@@ -69,7 +69,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-API-7 | T | CSRF terhadap dashboard berbasis cookie | S/T | Cookie `SameSite`, token CSRF, cek `Origin`; API key tidak memakai cookie |
 | T-API-8 | I | XSS via data pihak luar (nama kontak, isi pesan) di dashboard | S/T | React escape default, larang `dangerouslySetInnerHTML`, CSP nonce + Trusted Types |
 | T-API-9 | T | Race condition: idempotency & kuota (dua request bersamaan) | S/S | Unique constraint `(tenant_id, idempotency_key)`, transaksi + `SELECT … FOR UPDATE`/upsert atomik |
-| T-API-10 | I | Enumerasi akun via pesan login/reset | S/R | Pesan generik, waktu respons seragam |
+| T-API-10 | I | Enumerasi akun via pesan login/reset | S/R | Pesan generik, waktu respons seragam. Permintaan reset untuk alamat tak dikenal menempuh jalur, antrian, dan batas yang sama |
 
 ## 2. Autentikasi & sesi pengguna
 
@@ -78,11 +78,14 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-AUTH-1 | S | Credential stuffing / brute force | T/T | Rate limit, penguncian bertahap per akun + jaringan (IPv6 /64) dan per jaringan, batas 200 percobaan/jam per akun, cek password bocor, bot protection (Cloud), 2FA. Risiko tersisa: penyerang dengan minimal 17 jaringan bisa menghabiskan batas per akun dan menahan login baru sampai jendela 1 jam berakhir; sesi yang sudah masuk tidak terganggu |
 | T-AUTH-2 | S | Phishing akun platform | S/K | Passkey/WebAuthn wajib untuk peran platform: semua `/admin/v1/*` menolak sesi yang tidak dibuktikan dengan passkey, TOTP dan recovery code tidak cukup, passkey terakhir tidak bisa dihapus, sesi berakhir 8 jam setelah login |
 | T-AUTH-3 | S | Pencurian/pemakaian ulang refresh token | S/T | Rotasi + reuse detection (cabut keluarga token), cookie httpOnly/Secure |
-| T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (80 bit, hash, batas percobaan per akun), semua perubahan faktor butuh step-up dan masuk audit log, kode TOTP berlaku satu kali. Reset faktor hanya dari host server (`rustwa-server user reset-mfa`), diaudit, dan mengakhiri semua sesi. Notifikasi belum ada. Risiko tersisa: recovery code + password memberi akses seperti faktor kedua, kecuali ke panel admin sampai passkey baru didaftarkan |
+| T-AUTH-4 | T | Bypass 2FA lewat alur recovery | R/T | Recovery code sekali pakai (80 bit, hash, batas percobaan per akun), semua perubahan faktor butuh step-up dan masuk audit log, kode TOTP berlaku satu kali. Reset faktor hanya dari host server (`rustwa-server user reset-mfa`), diaudit, dan mengakhiri semua sesi. Setiap perubahan faktor dikabarkan lewat email. Reset password tidak menghapus faktor kedua dan tidak membuat sesi. Risiko tersisa: recovery code + password memberi akses seperti faktor kedua, kecuali ke panel admin sampai passkey baru didaftarkan |
 | T-AUTH-5 | R | Penyangkalan login | R/S | Audit login + perangkat/IP/ASN |
 | T-AUTH-6 | I | Hash password bocor | R/T | Argon2id parameter kuat, ditinjau tahunan |
 | T-AUTH-7 | E | Takeover instance baru oleh bot sebelum setup | T/K | **Token setup sekali pakai** (log, 1 jam), instance terkunci; tanpa akun default |
 | T-AUTH-8 | E | Sesi tidak dicabut setelah ganti password/2FA atau offboarding | S/T | Pencabutan otomatis saat password atau faktor kedua berubah, "keluar dari semua perangkat", SCIM deprovisioning ≤5 menit |
+| T-AUTH-9 | S | Tautan reset atau undangan bocor (log, referrer, antrian, backup DB) | S/T | Token 256 bit acak di fragmen URL, sekali pakai, reset 1 jam dan undangan 7 hari; DB hanya menyimpan hash, antrian hanya ID, token dibuat sesaat sebelum email dikirim. Reset mengakhiri semua sesi dan dikabarkan lewat email. Risiko tersisa: siapa pun yang menguasai kotak surat dapat mengganti password akun tanpa faktor kedua |
+| T-AUTH-10 | E | Anggota yang dikeluarkan kembali lewat undangan yang ia buat sebelumnya | S/T | Undangan hanya berlaku selama pengirimnya masih anggota aktif dengan izin mengundang; peran owner hanya oleh owner; mengundang butuh step-up, dibatasi 50 per jam per tenant, dan diaudit; akun lain tidak bisa menerima |
+| T-AUTH-11 | T | Email palsu atau penyisipan header lewat nama workspace/pengirim | S/R | Alamat divalidasi, nama dengan karakter kontrol atau lebih dari 120 karakter ditolak saat disimpan, email teks polos, TLS wajib untuk server email yang butuh login |
 
 ## 3. Tenancy & otorisasi
 

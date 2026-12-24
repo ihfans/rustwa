@@ -72,12 +72,14 @@ erDiagram
 | `users` | - (global; RLS: diri sendiri, sesama anggota tenant (baca), tenant yang punya API key buatan orang itu (baca), platform) | `email` (huruf kecil), `password_hash` # (Argon2id), `status`, `locale`, `timezone`, `last_login_at` | unique `email` |
 | `user_sessions` | - (milik user; `tenant_id` = tenant aktif, nullable) | `user_id`, `access_hash` #, `refresh_hash` #, `csrf_hash` #, `step_up_expires_at`, `mfa_method` (passkey/totp/recovery_code, null = password saja), `device`, `ip`, `expires_at`, `absolute_expires_at`, `revoked_at`, `revoked_reason` | (`user_id`, `revoked_at`) |
 | `user_session_rotated_tokens` | - (platform) | `token_hash` #, `session_id`, `successor_hash` #, `rotated_at` | PK `token_hash` - deteksi pemakaian ulang refresh token |
-| `login_throttles` | - (tanpa RLS; hanya hash) | `scope` (`login_client` = akun + jaringan, `login_account`, `login_ip`, `step_up`, `setup_ip`, `mfa`), `key_hash` #, `failures`, `window_started_at`, `locked_until` | PK (`scope`, `key_hash`) |
+| `login_throttles` | - (tanpa RLS; hanya hash) | `scope` (`login_client` = akun + jaringan, `login_account`, `login_ip`, `step_up`, `setup_ip`, `mfa`, `reset_ip`, `reset_account`, `invite`), `key_hash` #, `failures`, `window_started_at`, `locked_until` | PK (`scope`, `key_hash`) |
 | `passkeys` | - (per user; RLS: diri sendiri, platform) | `credential_id`, `credential` (jsonb: kunci publik, penghitung, flag; tanpa rahasia), `name`, `last_used_at` | unique `credential_id` |
 | `user_totp` | - (per user; RLS: diri sendiri, platform) | `secret_encrypted` 🔐, `confirmed_at` (null = belum aktif), `last_used_step` (kode berlaku satu kali) | PK `user_id` |
 | `user_recovery_codes` | - (per user; RLS: diri sendiri, platform) | `code_hash` # (80 bit acak), `used_at` | PK (`user_id`, `code_hash`) |
 | `auth_challenges` | - (per user; RLS: diri sendiri, platform) | `purpose` (login/step_up/passkey_registration), `token_hash` #, `session_id`, `state`, `expires_at` (10 menit, sekali pakai) | unique `token_hash`; unique (`session_id`, `purpose`) |
 | `tenant_memberships` | 🔒 | `tenant_id`, `user_id`, `role` | unique (`tenant_id`, `user_id`) |
+| `tenant_invitations` | 🔒 (jalur platform hanya untuk membuka tautan dan mengirim email) | `email` (huruf kecil), `role`, `locale`, `invited_by`, `token_hash` # (null sampai email dikirim), `expires_at` (7 hari), `accepted_at`, `revoked_at` | unique `token_hash`; unique parsial (`tenant_id`, `email`) selama masih terbuka |
+| `password_resets` | - (per user; RLS: diri sendiri, platform) | `user_id` (null bila alamat tidak dikenal, agar jejaknya sama), `token_hash` #, `expires_at` (1 jam, sekali pakai) | unique `token_hash` |
 | `platform_memberships` | - (platform) | `user_id`, `role` | unique (`user_id`, `role`) |
 | `api_keys` | 🔒 | `key_hash` #, `key_prefix`, `permissions`, `allowed_ips`, `created_by` (key milik tenant dan tetap aktif setelah pembuatnya keluar), `expires_at`, `revoked_at` | unique `key_hash`; (`tenant_id`, `revoked_at`); (`tenant_id`, `created_by`) |
 | `encryption_keys` | 🔒\* (scope platform/tenant) | `purpose`, `kms_provider`, `kms_key_ref`, `wrapped_dek` 🔐 (dibungkus KEK), `version`, `algorithm`, `status` | (`tenant_id`, `purpose`, `status`) |
@@ -98,6 +100,8 @@ erDiagram
   USERS ||--o| USER_TOTP : punya
   USERS ||--o{ USER_RECOVERY_CODES : punya
   USERS ||--o{ AUTH_CHALLENGES : menunggu
+  USERS ||--o{ PASSWORD_RESETS : meminta
+  TENANTS ||--o{ TENANT_INVITATIONS : mengundang
   USERS ||--o{ ACCESS_GRANTS : elevasi_JIT
   TENANTS ||--o{ API_KEYS : punya
   TENANTS ||--o{ ENCRYPTION_KEYS : DEK

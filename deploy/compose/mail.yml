@@ -1,0 +1,15 @@
+# Tambahan untuk server email yang butuh login. Pakai bersama file utama:
+#   printf '%s' 'password-smtp' > deploy/compose/secrets/smtp_password
+#   chmod 644 deploy/compose/secrets/smtp_password
+#   docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/mail.yml up -d
+# RUSTWA_SMTP_URL dan RUSTWA_MAIL_FROM tetap diisi lewat environment atau .env.
+services:
+  rustwa:
+    environment:
+      RUSTWA_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    secrets:
+      - smtp_password
+
+secrets:
+  smtp_password:
+    file: ./secrets/smtp_password
