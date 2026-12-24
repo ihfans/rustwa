@@ -18,22 +18,45 @@ DEK tersimpan di `encryption_keys` hanya dalam bentuk terbungkus. DEK platform d
 
 - **Kehilangan file ini berarti kehilangan semua data terenkripsi dan semua backup `.rwbk`.** Tidak ada jalur pemulihan.
 - Simpan minimal dua salinan offline (mis. brankas dan password manager organisasi), terpisah dari backup database. Siapa pun yang memegang backup dan master key bisa membaca semuanya.
-- Jalankan `rustwa-server backup` dengan role `rustwa_backup`. Role `rustwa_app` tunduk pada RLS, sehingga `pg_dump` dengannya tidak bisa membaca semua tenant.
+- Jalankan `rustwa-server backup` dengan role `rustwa_backup` (`DATABASE_URL` berisi role itu). Role lain tunduk pada RLS dan ditolak sebelum `pg_dump` dimulai, sehingga tidak pernah ada backup yang isinya hanya sebagian. Perintah ini butuh `pg_dump` di mesin yang menjalankannya; image Docker RustWa tidak memuatnya.
 - Uji salinannya: `rustwa-server backup-decrypt --key-file <salinan> --input <file.rwbk> --output <tujuan>`.
 - Simpan master key lama selama masih ada backup atau checkpoint yang dibuat dengannya.
 
+Memulihkan backup ke database baru:
+
+```bash
+psql -d <db> -f deploy/postgres/roles.sql              # sebagai superuser
+rustwa-server backup-decrypt --input <file.rwbk> --output rustwa.dump [--key-file <kunci saat backup dibuat>]
+pg_restore --no-owner --exit-on-error -d <db> rustwa.dump   # sebagai rustwa_migrator
+psql -d <db> -f deploy/postgres/roles.sql              # sekali lagi: hak akses tidak ikut di dalam backup
+```
+
+`rustwa.dump` tidak terenkripsi; hapus setelah selesai. Bila backup dibuat sebelum master key diganti, DEK di dalamnya masih terbungkus kunci lama: isi `RUSTWA_SECONDARY_MASTER_KEY_FILE` dengan kunci lama, lalu jalankan `rustwa-server keys rewrap`.
+
 ## Mengganti master key (rewrap)
 
-Rewrap membuka setiap DEK dengan KEK lama lalu membungkusnya dengan KEK baru, dalam satu transaksi. Data tidak dienkripsi ulang.
+Rewrap membuka setiap DEK dengan KEK lama lalu membungkusnya dengan KEK baru. Data tidak dienkripsi ulang, dan server tetap berjalan.
 
-> **Belum ada perintah CLI untuk rewrap.** Fungsinya tersedia sebagai `rustwa_storage::encryption_keys::rewrap_all`. Selama perintahnya belum ada, **jangan mengganti file master key pada instance yang sudah punya baris di `encryption_keys`**: DEK lama tidak akan bisa dibuka. Mengembalikan file lama memulihkannya.
+`RUSTWA_SECONDARY_MASTER_KEY_FILE` adalah master key kedua yang **hanya membuka**. DEK baru dan checkpoint baru selalu memakai `RUSTWA_MASTER_KEY_FILE`.
 
-Urutan yang harus dipenuhi perintah itu nanti:
+1. Buat backup, buat kunci baru (`openssl rand -base64 32`, izin `0600`), dan cadangkan kedua file.
+2. **Siapkan.** Di semua proses: `RUSTWA_MASTER_KEY_FILE` tetap kunci lama, `RUSTWA_SECONDARY_MASTER_KEY_FILE` = kunci baru. Restart satu per satu. Dengan satu proses saja, langkah ini boleh dilewati.
+3. **Tukar.** Di semua proses: `RUSTWA_MASTER_KEY_FILE` = kunci baru, `RUSTWA_SECONDARY_MASTER_KEY_FILE` = kunci lama. Restart satu per satu.
+4. Jalankan `rustwa-server keys rewrap` dengan konfigurasi yang sama seperti langkah 3.
+5. Periksa `rustwa-server keys status`. Bila hasilnya "everything uses the current master key", hapus `RUSTWA_SECONDARY_MASTER_KEY_FILE` dan restart satu per satu.
+6. Simpan kunci lama secara offline selama backup lama atau checkpoint lama masih dibutuhkan.
 
-1. Buat backup, dan pastikan salinan master key lama aman.
-2. Hentikan semua proses `rustwa-server`. Proses hanya memegang satu KEK; yang masih berjalan dengan KEK lama akan gagal membuka DEK, dan DEK baru buatannya terbungkus KEK lama.
-3. Jalankan rewrap dengan kunci lama dan baru. Satu DEK yang gagal membatalkan semuanya, dan mengulang rewrap aman.
-4. Ganti file master key, jalankan server, lalu buat checkpoint baru dengan `--key-file <baru> --key-file <lama>`.
+Langkah 2 perlu karena proses yang belum mengenal kunci baru tidak bisa membuka DEK yang dibuat atau dibungkus ulang dengannya. Rewrap tidak bisa melihat proses mana yang masih memakai konfigurasi lama. Proses seperti itu gagal membuka DEK sampai di-restart, dan DEK baru buatannya masih terbungkus kunci lama; `keys status` menampilkannya dan rewrap ulang memperbaikinya.
+
+Sifat `keys rewrap`:
+
+- Berjalan per kelompok 100 DEK, masing-masing satu transaksi. Bila terputus, jalankan lagi: ia melanjutkan sisanya. Menjalankannya dua kali aman.
+- Menolak sebelum mengubah apa pun bila ada DEK yang terbungkus master key yang tidak dimuat.
+- DEK yang rusak dilaporkan dan dibiarkan, sisanya tetap diproses, dan exit code bukan nol. Jangan buang kunci lama dalam keadaan ini.
+- Menandatangani ulang ujung audit log dengan kunci baru, setelah checkpoint lama diperiksa dengan kunci lama.
+- Menulis entri audit `encryption_keys.rewrap_started` dan `encryption_keys.rewrap_finished`. Keluaran dan audit hanya memuat sidik jari dan jumlah, bukan kunci.
+
+Server menolak berjalan bila master key yang dimuat tidak bisa membuka semua DEK yang tersimpan. Bila kunci itu memang hilang selamanya, `RUSTWA_ALLOW_UNREADABLE_KEYS=true` tetap menjalankannya; data yang dilindungi kunci itu tetap tidak terbaca, dan DEK aktif yang tidak terbaca belum bisa diganti lewat CLI.
 
 Rewrap **tidak** menolong bila penyerang sudah punya KEK lama dan salinan database: mereka sudah bisa membuka DEK-nya. Rotasi juga DEK dan kredensial yang dilindunginya.
 
@@ -54,7 +77,13 @@ rustwa-server audit verify --checkpoint-file /mnt/worm/audit.jsonl --require-che
 
 `verify` keluar dengan kode bukan nol dan menyebut entri rusak pertama. Tanpa master key, hash chain tetap diperiksa dan keluaran menyatakan checkpoint tidak diperiksa; exit code-nya tetap nol kecuali `--require-checkpoints` dipakai. Gunakan flag itu untuk pemantauan otomatis.
 
-Checkpoint **tidak dibuat otomatis**. Jadwalkan `audit checkpoint` (cron/systemd timer) dan simpan file keluarannya di tempat yang tidak bisa ditulis oleh server database, idealnya WORM/Object Lock.
+Worker membuat checkpoint di database setiap `RUSTWA_AUDIT_CHECKPOINT_INTERVAL_SECS` detik (default 3600, 0 = mati), satu kali per interval berapa pun jumlah worker, dan hanya untuk rantai yang bertambah. Worker hanya memeriksa entri sesudah checkpoint terakhir; perubahan pada entri yang lebih lama ditemukan oleh `audit verify`, jadi jadwalkan juga perintah itu. Rantai yang rusak tidak ditandatangani dan dicatat sebagai error di log; rantai lain tetap berjalan.
+
+Checkpoint di database saja tidak cukup: penulis database penuh bisa menghapusnya. Tetap jadwalkan `audit checkpoint --output` (cron/systemd timer) dan simpan file keluarannya di tempat yang tidak bisa ditulis oleh server database, idealnya WORM/Object Lock. Perintah itu memeriksa seluruh rantai, lalu menambahkan checkpoint terakhir setiap rantai ke file, termasuk yang dibuat worker. Perintah itu menolak menandatangani bila log bertentangan dengan salinan yang sudah ada di file.
+
+Penyerang yang menghapus checkpoint di database lalu menulis ulang log akan mendapat checkpoint baru dari worker pada interval berikutnya. Sejak saat itu database terlihat utuh, juga di panel admin. Worker mencatat peringatan `first checkpoint for an audit log that is not new`, tetapi hanya salinan di luar database yang membuktikannya.
+
+**Setelah master key diganti**, checkpoint lama hanya bisa diperiksa dengan kunci lama. Tanpa kunci itu tanda tangannya dilaporkan `NOT CHECKED`, tetapi isinya tetap dibandingkan dengan rantai. Bila cocok, `--require-checkpoints` tetap lolos selama checkpoint dari kunci baru menjamin entri yang sama. Bila bertentangan, verifikasi gagal; muat kunci lama untuk mengetahui apakah log atau checkpoint itu yang dipalsukan. Untuk memeriksa semuanya: `audit verify --key-file <baru> --key-file <lama>`. Bila checkpoint terakhir ditandatangani kunci yang tidak dimuat, checkpoint baru ditolak; bila kunci itu hilang, `audit checkpoint --accept-unchecked` memulai lagi dari keadaan sekarang.
 
 | Penyerang punya | Yang masih bisa dilakukan tanpa terdeteksi |
 | --- | --- |

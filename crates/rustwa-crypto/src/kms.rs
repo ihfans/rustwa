@@ -31,6 +31,11 @@ pub trait KeyManagementProvider: Send + Sync {
     fn provider(&self) -> &'static str;
     /// Referensi KEK yang tidak rahasia dan berubah bila KEK berganti.
     fn key_ref(&self) -> &str;
+    /// Whether [`Self::unwrap`] can open keys wrapped by this KEK. Only a [`KeyRing`] opens more
+    /// than its own.
+    fn can_unwrap(&self, provider: &str, key_ref: &str) -> bool {
+        self.provider() == provider && self.key_ref() == key_ref
+    }
     fn wrap<'a>(&'a self, dek: &'a Dek, context: WrapContext<'a>) -> KmsFuture<'a, Vec<u8>>;
     fn unwrap<'a>(&'a self, wrapped: &'a [u8], context: WrapContext<'a>) -> KmsFuture<'a, Dek>;
 }
@@ -113,6 +118,53 @@ impl fmt::Debug for FileKms {
     }
 }
 
+/// The current KEK plus a second one that only opens keys, for changing the master key while
+/// servers run. New and rewrapped keys always use the current KEK.
+pub struct KeyRing {
+    current: Box<dyn KeyManagementProvider>,
+    secondary: Box<dyn KeyManagementProvider>,
+}
+
+impl KeyRing {
+    pub fn new(
+        current: impl KeyManagementProvider + 'static,
+        secondary: impl KeyManagementProvider + 'static,
+    ) -> Self {
+        Self {
+            current: Box::new(current),
+            secondary: Box::new(secondary),
+        }
+    }
+}
+
+impl KeyManagementProvider for KeyRing {
+    fn provider(&self) -> &'static str {
+        self.current.provider()
+    }
+
+    fn key_ref(&self) -> &str {
+        self.current.key_ref()
+    }
+
+    fn can_unwrap(&self, provider: &str, key_ref: &str) -> bool {
+        self.current.can_unwrap(provider, key_ref) || self.secondary.can_unwrap(provider, key_ref)
+    }
+
+    fn wrap<'a>(&'a self, dek: &'a Dek, context: WrapContext<'a>) -> KmsFuture<'a, Vec<u8>> {
+        self.current.wrap(dek, context)
+    }
+
+    /// The wrapped form does not name its KEK, but it is authenticated: the wrong KEK fails.
+    fn unwrap<'a>(&'a self, wrapped: &'a [u8], context: WrapContext<'a>) -> KmsFuture<'a, Dek> {
+        Box::pin(async move {
+            match self.current.unwrap(wrapped, context).await {
+                Err(CryptoError::Decrypt) => self.secondary.unwrap(wrapped, context).await,
+                result => result,
+            }
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +201,24 @@ mod tests {
             Err(CryptoError::Decrypt)
         ));
         assert!(!format!("{old:?}").contains(&hex::encode(old.kek.as_slice())));
+    }
+
+    #[tokio::test]
+    async fn key_ring_opens_both_and_wraps_with_the_current_key() {
+        let c = ctx();
+        let dek = Dek::generate().unwrap();
+        let ring = KeyRing::new(kms(2), kms(1));
+        assert_eq!(ring.key_ref(), kms(2).key_ref());
+        for b in [1, 2, 3] {
+            let one = kms(b);
+            let wrapped = one.wrap(&dek, c).await.unwrap();
+            assert_eq!(ring.can_unwrap(FILE_PROVIDER, one.key_ref()), b != 3);
+            assert_eq!(ring.unwrap(&wrapped, c).await.is_ok(), b != 3);
+        }
+        assert!(!ring.can_unwrap("other", kms(1).key_ref()));
+        let wrapped = ring.wrap(&dek, c).await.unwrap();
+        assert!(kms(2).unwrap(&wrapped, c).await.is_ok());
+        assert!(kms(1).unwrap(&wrapped, c).await.is_err());
     }
 
     #[tokio::test]

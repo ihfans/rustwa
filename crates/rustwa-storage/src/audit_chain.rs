@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::time::Duration;
 
 use rustwa_core::new_uuid;
 use rustwa_crypto::MacKey;
@@ -30,6 +31,8 @@ use uuid::Uuid;
 /// Algoritma checkpoint.
 pub const CHECKPOINT_ALGORITHM: &str = "hmac-sha256";
 const PAGE: i64 = 1000;
+/// How soon to ask again while another worker holds the lock.
+const LOCK_RETRY: Duration = Duration::from_secs(60);
 
 /// Error operasi rantai (bukan temuan manipulasi; itu ada di [`VerifyReport`]).
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +47,15 @@ pub enum AuditChainError {
     /// Checkpoint tidak dibuat di atas rantai yang rusak.
     #[error("audit chain is broken, refusing to sign a checkpoint: {0}")]
     Broken(Break),
+    /// Signing now would vouch for history that the old checkpoints might contradict.
+    #[error(
+        "the last checkpoint of {partition} was signed with key {key_id}, which is not loaded \
+         (the master key was probably changed without keeping the old one as secondary)"
+    )]
+    SigningKeyNotLoaded {
+        partition: Partition,
+        key_id: String,
+    },
 }
 
 /// Partisi hash chain.
@@ -250,6 +262,9 @@ pub enum BreakKind {
     HeadMismatch,
     /// Rantai konsisten tetapi berbeda dari yang dicatat checkpoint: ditulis ulang.
     CheckpointMismatch,
+    /// The chain contradicts a checkpoint whose key is not loaded. Either the chain was rewritten
+    /// or that checkpoint is forged; the key decides which.
+    UncheckedCheckpointMismatch,
     /// Checkpoint sendiri tidak lolos verifikasi MAC.
     InvalidCheckpoint,
     /// Baris tanpa hash bertambah atau berkurang sejak hash chain aktif.
@@ -257,6 +272,21 @@ pub enum BreakKind {
 }
 
 impl BreakKind {
+    /// Stable name for the API.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            BreakKind::MissingEntry => "missing_entry",
+            BreakKind::ModifiedEntry => "modified_entry",
+            BreakKind::BrokenLink => "broken_link",
+            BreakKind::TruncatedTail => "truncated_tail",
+            BreakKind::HeadMismatch => "head_mismatch",
+            BreakKind::CheckpointMismatch => "checkpoint_mismatch",
+            BreakKind::UncheckedCheckpointMismatch => "unchecked_checkpoint_mismatch",
+            BreakKind::InvalidCheckpoint => "invalid_checkpoint",
+            BreakKind::UnchainedCountChanged => "unchained_count_changed",
+        }
+    }
+
     pub const fn describe(self) -> &'static str {
         match self {
             BreakKind::MissingEntry => "entry is missing",
@@ -267,6 +297,10 @@ impl BreakKind {
             BreakKind::TruncatedTail => "entries were removed from the end of the chain",
             BreakKind::HeadMismatch => "chain head does not match the last entry",
             BreakKind::CheckpointMismatch => "chain was rewritten after a checkpoint",
+            BreakKind::UncheckedCheckpointMismatch => {
+                "chain contradicts a checkpoint whose key is not loaded; add that key to find out \
+                 which of the two was forged"
+            }
             BreakKind::InvalidCheckpoint => "checkpoint signature is invalid",
             BreakKind::UnchainedCountChanged => {
                 "number of entries without a hash changed since chaining was enabled"
@@ -314,7 +348,20 @@ pub struct PartitionReport {
     /// Nomor entri tertinggi yang dijamin checkpoint; entri sesudahnya hanya dijaga kepala rantai.
     pub covered_up_to: i64,
     pub broken: Option<Break>,
-    tail: Option<(i64, Uuid, Vec<u8>)>,
+    /// Keys of the checkpoints that could not be checked.
+    pub unchecked_key_ids: BTreeSet<String>,
+    unchecked_up_to: i64,
+    /// Like `covered_up_to`, counting only checkpoints of the first key.
+    signed_up_to: i64,
+    tail: Option<Link>,
+}
+
+/// An entry as the next one refers to it.
+#[derive(Debug, Clone)]
+struct Link {
+    seq: i64,
+    entry_id: Uuid,
+    hash: Vec<u8>,
 }
 
 /// Hasil verifikasi seluruh audit log. Partisi terurut: platform dulu, lalu ID tenant.
@@ -328,11 +375,13 @@ impl VerifyReport {
         self.partitions.iter().find_map(|p| p.broken.as_ref())
     }
 
-    /// Setiap partisi berantai dijamin minimal satu checkpoint, dan tidak ada yang terlewat.
+    /// Every chain is covered by a checked checkpoint, and no unchecked checkpoint claims more
+    /// than that. Older checkpoints of a retired master key may stay unchecked once a checkpoint of a
+    /// loaded key covers the same entries: their contents were still compared with the chain.
     pub fn checkpoints_complete(&self) -> bool {
-        self.partitions
-            .iter()
-            .all(|p| p.checkpoints_unchecked == 0 && (p.tail.is_none() || p.covered_up_to > 0))
+        self.partitions.iter().all(|p| {
+            p.unchecked_up_to <= p.covered_up_to && (p.tail.is_none() || p.covered_up_to > 0)
+        })
     }
 }
 
@@ -353,7 +402,7 @@ async fn ensure_complete_view(conn: &mut PgConnection) -> Result<(), AuditChainE
 /// Verifikasi semua partisi. `external` adalah salinan checkpoint dari luar database.
 ///
 /// Checkpoint dengan `key_id` yang tidak ada di `keys` dihitung sebagai tidak diperiksa, bukan
-/// lolos. `keys` boleh memuat kunci lama setelah master key diganti.
+/// lolos, tetapi isinya tetap harus cocok dengan rantai. `keys` boleh memuat kunci lama setelah master key diganti.
 ///
 /// Aman saat server berjalan: checkpoint dibaca lebih dulu, lalu ujung semua rantai diambil dalam
 /// satu statement (satu snapshot); entri yang ditambahkan sesudahnya tidak ikut diperiksa.
@@ -362,13 +411,34 @@ pub async fn verify(
     keys: &[MacKey],
     external: &[Checkpoint],
 ) -> Result<VerifyReport, AuditChainError> {
+    verify_scope(conn, keys, external, None).await
+}
+
+/// Like [`verify`], for one partition only. `None` when nothing was ever written to it.
+pub async fn verify_one(
+    conn: &mut PgConnection,
+    keys: &[MacKey],
+    partition: Partition,
+) -> Result<Option<PartitionReport>, AuditChainError> {
+    let report = verify_scope(conn, keys, &[], Some(partition)).await?;
+    Ok(report.partitions.into_iter().next())
+}
+
+async fn verify_scope(
+    conn: &mut PgConnection,
+    keys: &[MacKey],
+    external: &[Checkpoint],
+    only: Option<Partition>,
+) -> Result<VerifyReport, AuditChainError> {
+    let only = only.map(Partition::id);
     ensure_complete_view(&mut *conn).await?;
 
     let mut checkpoints: Vec<Checkpoint> = sqlx::query_as(
         "SELECT id, partition_id, last_seq, last_entry_id, chain_hash, unchained_count,
                 algorithm, key_id, signature, created_at
-         FROM audit_checkpoints",
+         FROM audit_checkpoints WHERE $1::uuid IS NULL OR partition_id = $1",
     )
+    .bind(only)
     .fetch_all(&mut *conn)
     .await?;
     for c in external {
@@ -383,15 +453,20 @@ pub async fn verify(
                 COALESCE(h.last_seq, 0) AS head_seq, h.last_hash AS head_hash,
                 COALESCE(h.unchained_count, 0) AS expected_unchained,
                 COALESCE(r.max_seq, 0) AS max_seq, COALESCE(r.unchained, 0) AS unchained
-         FROM audit_chain_heads h
+         FROM (SELECT * FROM audit_chain_heads
+               WHERE $1::uuid IS NULL OR partition_id = $1) h
          FULL JOIN (
              SELECT COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid)
                         AS partition_id,
                     max(chain_seq) AS max_seq,
                     count(*) FILTER (WHERE chain_seq IS NULL) AS unchained
-             FROM audit_logs GROUP BY 1
+             FROM audit_logs
+             WHERE $1::uuid IS NULL
+                OR COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid) = $1
+             GROUP BY 1
          ) r USING (partition_id)",
     )
+    .bind(only)
     .fetch_all(&mut *conn)
     .await?;
     let mut ends: BTreeMap<Uuid, ChainEnd> =
@@ -455,6 +530,9 @@ async fn verify_partition(
         checkpoints_unchecked: 0,
         covered_up_to: 0,
         broken: None,
+        unchecked_key_ids: BTreeSet::new(),
+        unchecked_up_to: 0,
+        signed_up_to: 0,
         tail: None,
     };
     let broken = |seq, entry_id, kind| {
@@ -467,14 +545,18 @@ async fn verify_partition(
     };
 
     // Checkpoint dulu: yang MAC-nya tidak sah tidak boleh dipakai sebagai acuan.
-    let mut trusted: Vec<&Checkpoint> = Vec::new();
+    // The flag says whether the MAC was checked. Without the key the contents still have to match
+    // the chain, or a rewritten log would pass once the old key is retired.
+    let mut expected: Vec<(&Checkpoint, bool)> = Vec::new();
     for &c in checkpoints {
-        let key = keys
-            .iter()
-            .find(|k| k.id() == c.key_id && c.algorithm == CHECKPOINT_ALGORITHM);
-        match key {
-            None => report.checkpoints_unchecked += 1,
-            Some(k) if k.verify(&c.message(), &c.signature) => trusted.push(c),
+        match signing_key(keys, c) {
+            None => {
+                report.checkpoints_unchecked += 1;
+                report.unchecked_key_ids.insert(c.key_id.clone());
+                report.unchecked_up_to = report.unchecked_up_to.max(c.last_seq);
+                expected.push((c, false));
+            }
+            Some(k) if k.verify(&c.message(), &c.signature) => expected.push((c, true)),
             Some(_) => {
                 report.broken = broken(Some(c.last_seq), None, BreakKind::InvalidCheckpoint);
                 return Ok(report);
@@ -482,16 +564,100 @@ async fn verify_partition(
         }
     }
     if end.unchained != end.expected_unchained
-        || trusted.iter().any(|c| c.unchained_count != end.unchained)
+        || expected
+            .iter()
+            .any(|(c, checked)| *checked && c.unchained_count != end.unchained)
     {
         report.broken = broken(None, None, BreakKind::UnchainedCountChanged);
         return Ok(report);
     }
+    if expected
+        .iter()
+        .any(|(c, _)| c.unchained_count != end.unchained)
+    {
+        report.broken = broken(None, None, BreakKind::UncheckedCheckpointMismatch);
+        return Ok(report);
+    }
+    let mismatch = |checked| {
+        if checked {
+            BreakKind::CheckpointMismatch
+        } else {
+            BreakKind::UncheckedCheckpointMismatch
+        }
+    };
 
-    let mut trusted = trusted.into_iter().peekable();
-    let mut prev = partition.genesis_hash().to_vec();
-    let mut seq = 0i64;
+    let mut expected = expected.into_iter().peekable();
+    let mut walk = ChainWalk::from_start(partition);
     loop {
+        let (links, problem) = walk.next_page(&mut *conn, end.max_seq).await?;
+        for link in &links {
+            while let Some((c, checked)) = expected.next_if(|(c, _)| c.last_seq == link.seq) {
+                if c.chain_hash != link.hash || c.last_entry_id != link.entry_id {
+                    report.broken = broken(Some(link.seq), Some(link.entry_id), mismatch(checked));
+                    return Ok(report);
+                }
+                if !checked {
+                    continue;
+                }
+                report.checkpoints_verified += 1;
+                report.covered_up_to = link.seq;
+                if keys.first().is_some_and(|k| k.id() == c.key_id) {
+                    report.signed_up_to = link.seq;
+                }
+            }
+            report.verified_entries = link.seq;
+        }
+        if problem.is_some() {
+            report.broken = problem;
+            return Ok(report);
+        }
+        let Some(last) = links.into_iter().next_back() else {
+            break;
+        };
+        report.tail = Some(last);
+    }
+
+    let seq = walk.seq;
+    if end.head_seq > seq || expected.clone().any(|(_, checked)| checked) {
+        report.broken = broken(Some(seq + 1), None, BreakKind::TruncatedTail);
+    } else if expected.peek().is_some() {
+        report.broken = broken(Some(seq + 1), None, mismatch(false));
+    } else if end.head_seq != seq || end.head_hash.as_ref().is_some_and(|h| *h != walk.hash) {
+        let entry_id = report.tail.as_ref().map(|t| t.entry_id);
+        report.broken = broken(Some(seq), entry_id, BreakKind::HeadMismatch);
+    }
+    Ok(report)
+}
+
+fn signing_key<'k>(keys: &'k [MacKey], c: &Checkpoint) -> Option<&'k MacKey> {
+    keys.iter()
+        .find(|k| k.id() == c.key_id && c.algorithm == CHECKPOINT_ALGORITHM)
+}
+
+/// Reads one chain in order and checks every entry against its hash and its predecessor.
+struct ChainWalk {
+    partition: Partition,
+    /// Last good entry, and its hash.
+    seq: i64,
+    hash: Vec<u8>,
+}
+
+impl ChainWalk {
+    fn from_start(partition: Partition) -> Self {
+        Self {
+            partition,
+            seq: 0,
+            hash: partition.genesis_hash().to_vec(),
+        }
+    }
+
+    /// The next good entries up to number `end`, and the problem that ended the page early, if
+    /// any. No entries and no problem: the end is reached.
+    async fn next_page(
+        &mut self,
+        conn: &mut PgConnection,
+        end: i64,
+    ) -> Result<(Vec<Link>, Option<Break>), sqlx::Error> {
         let page: Vec<StoredEntry> = sqlx::query_as(
             "SELECT id, tenant_id, actor_type, actor_id, action, resource_type, resource_id,
                     reason, ip::text AS ip, user_agent, metadata::text AS metadata, created_at,
@@ -501,52 +667,41 @@ async fn verify_partition(
                AND chain_seq IS NOT NULL AND chain_seq > $2 AND chain_seq <= $3
              ORDER BY chain_seq LIMIT $4",
         )
-        .bind(partition.id())
-        .bind(seq)
-        .bind(end.max_seq)
+        .bind(self.partition.id())
+        .bind(self.seq)
+        .bind(end)
         .bind(PAGE)
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await?;
-        let Some(last) = page.last() else { break };
-        let tail = (last.entry.chain_seq, last.entry.id, last.entry_hash.clone());
-
+        let mut links = Vec::with_capacity(page.len());
         for StoredEntry { entry, entry_hash } in page {
-            let expected = seq + 1;
-            let found = (Some(entry.chain_seq), Some(entry.id));
-            if entry.chain_seq != expected {
-                report.broken = broken(Some(expected), None, BreakKind::MissingEntry);
-                return Ok(report);
-            }
-            if entry.hash().as_slice() != entry_hash {
-                report.broken = broken(found.0, found.1, BreakKind::ModifiedEntry);
-                return Ok(report);
-            }
-            if entry.prev_hash != prev {
-                report.broken = broken(found.0, found.1, BreakKind::BrokenLink);
-                return Ok(report);
-            }
-            while let Some(c) = trusted.next_if(|c| c.last_seq == expected) {
-                if c.chain_hash != entry_hash || c.last_entry_id != entry.id {
-                    report.broken = broken(found.0, found.1, BreakKind::CheckpointMismatch);
-                    return Ok(report);
-                }
-                report.checkpoints_verified += 1;
-                report.covered_up_to = expected;
-            }
-            seq = expected;
-            report.verified_entries = seq;
-            prev = entry_hash;
+            let expected = self.seq + 1;
+            let kind = if entry.chain_seq != expected {
+                BreakKind::MissingEntry
+            } else if entry.hash().as_slice() != entry_hash {
+                BreakKind::ModifiedEntry
+            } else if entry.prev_hash != self.hash {
+                BreakKind::BrokenLink
+            } else {
+                self.seq = expected;
+                self.hash.clone_from(&entry_hash);
+                links.push(Link {
+                    seq: expected,
+                    entry_id: entry.id,
+                    hash: entry_hash,
+                });
+                continue;
+            };
+            let problem = Break {
+                partition: self.partition,
+                seq: Some(expected),
+                entry_id: (kind != BreakKind::MissingEntry).then_some(entry.id),
+                kind,
+            };
+            return Ok((links, Some(problem)));
         }
-        report.tail = Some(tail);
+        Ok((links, None))
     }
-
-    if trusted.peek().is_some() || end.head_seq > seq {
-        report.broken = broken(Some(seq + 1), None, BreakKind::TruncatedTail);
-    } else if end.head_seq != seq || end.head_hash.as_ref().is_some_and(|h| *h != prev) {
-        let entry_id = report.tail.as_ref().map(|t| t.1);
-        report.broken = broken(Some(seq), entry_id, BreakKind::HeadMismatch);
-    }
-    Ok(report)
 }
 
 /// Verifikasi seluruh rantai lalu tanda tangani ujung setiap partisi yang belum dijamin
@@ -558,60 +713,346 @@ pub async fn create_checkpoints(
     conn: &mut PgConnection,
     keys: &[MacKey],
 ) -> Result<Vec<Checkpoint>, AuditChainError> {
+    create_checkpoints_against(conn, keys, &[]).await
+}
+
+/// Like [`create_checkpoints`], also refusing when the chain contradicts a copy kept outside the
+/// database.
+pub async fn create_checkpoints_against(
+    conn: &mut PgConnection,
+    keys: &[MacKey],
+    external: &[Checkpoint],
+) -> Result<Vec<Checkpoint>, AuditChainError> {
     let signing_key = keys.first().ok_or(AuditChainError::NoSigningKey)?;
-    let report = verify(&mut *conn, keys, &[]).await?;
+    let report = verify(&mut *conn, keys, external).await?;
     if let Some(b) = report.first_break() {
         return Err(AuditChainError::Broken(b.clone()));
     }
     let created_at = truncate_to_micros(OffsetDateTime::now_utc());
     let mut created = Vec::new();
     for p in &report.partitions {
-        let Some((last_seq, last_entry_id, chain_hash)) = p.tail.clone() else {
+        let Some(tail) = p.tail.clone() else {
             continue;
         };
-        if p.covered_up_to == last_seq {
+        // Also sign again what only an older key covers, so that the older key can be retired.
+        if p.signed_up_to == tail.seq {
             continue;
         }
-        let mut c = Checkpoint {
-            id: new_uuid(),
-            partition_id: p.partition.id(),
-            last_seq,
-            last_entry_id,
-            chain_hash,
-            unchained_count: p.unverified_entries,
-            algorithm: CHECKPOINT_ALGORITHM.to_owned(),
-            key_id: signing_key.id().to_owned(),
-            signature: Vec::new(),
-            created_at,
-        };
-        c.signature = signing_key.tag(&c.message()).to_vec();
-        sqlx::query(
-            "INSERT INTO audit_checkpoints
-                (id, partition_id, last_seq, last_entry_id, chain_hash, unchained_count,
-                 algorithm, key_id, signature, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
-        )
-        .bind(c.id)
-        .bind(c.partition_id)
-        .bind(c.last_seq)
-        .bind(c.last_entry_id)
-        .bind(&c.chain_hash)
-        .bind(c.unchained_count)
-        .bind(&c.algorithm)
-        .bind(&c.key_id)
-        .bind(&c.signature)
-        .bind(c.created_at)
-        .execute(&mut *conn)
-        .await?;
-        created.push(c);
+        created.push(
+            sign_checkpoint(
+                &mut *conn,
+                signing_key,
+                p.partition,
+                tail,
+                p.unverified_entries,
+                created_at,
+            )
+            .await?,
+        );
     }
     Ok(created)
 }
 
+async fn sign_checkpoint(
+    conn: &mut PgConnection,
+    key: &MacKey,
+    partition: Partition,
+    tail: Link,
+    unchained_count: i64,
+    created_at: OffsetDateTime,
+) -> Result<Checkpoint, sqlx::Error> {
+    let mut c = Checkpoint {
+        id: new_uuid(),
+        partition_id: partition.id(),
+        last_seq: tail.seq,
+        last_entry_id: tail.entry_id,
+        chain_hash: tail.hash,
+        unchained_count,
+        algorithm: CHECKPOINT_ALGORITHM.to_owned(),
+        key_id: key.id().to_owned(),
+        signature: Vec::new(),
+        created_at,
+    };
+    c.signature = key.tag(&c.message()).to_vec();
+    sqlx::query(
+        "INSERT INTO audit_checkpoints
+            (id, partition_id, last_seq, last_entry_id, chain_hash, unchained_count,
+             algorithm, key_id, signature, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+    )
+    .bind(c.id)
+    .bind(c.partition_id)
+    .bind(c.last_seq)
+    .bind(c.last_entry_id)
+    .bind(&c.chain_hash)
+    .bind(c.unchained_count)
+    .bind(&c.algorithm)
+    .bind(&c.key_id)
+    .bind(&c.signature)
+    .bind(c.created_at)
+    .execute(conn)
+    .await?;
+    Ok(c)
+}
+
+/// Result of [`advance_checkpoints`].
+#[derive(Debug, Default)]
+pub struct AdvanceReport {
+    pub created: Vec<Checkpoint>,
+    /// Chains that were not signed: broken, or last signed with a key that is not loaded.
+    pub refused: Vec<AuditChainError>,
+    /// Chains signed for the first time.
+    pub first_signed: Vec<FirstSigned>,
+}
+
+/// A chain without any earlier checkpoint. Normal for a new chain. For an old one it can also mean
+/// that somebody deleted its checkpoints and rewrote it.
+#[derive(Debug, Clone)]
+pub struct FirstSigned {
+    pub partition: Partition,
+    pub entries: i64,
+    pub first_entry_at: OffsetDateTime,
+}
+
+/// Sign the end of every chain that grew since its last checkpoint, or whose last checkpoint was
+/// signed with another key than the first one.
+///
+/// Reads only the entries after the last checkpoint, so it stays cheap on a large log. That is
+/// enough to sign: the last checkpoint is authenticated and pins all entries before it. Changes
+/// to those entries are found by [`verify`], not here. One refused chain does not stop the others.
+pub async fn advance_checkpoints(
+    conn: &mut PgConnection,
+    keys: &[MacKey],
+) -> Result<AdvanceReport, AuditChainError> {
+    let first = keys.first().ok_or(AuditChainError::NoSigningKey)?;
+    ensure_complete_view(&mut *conn).await?;
+    let created_at: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *conn)
+        .await?;
+    // Heads and checkpoints in one statement, so in one snapshot.
+    let due: Vec<DueChain> = sqlx::query_as(
+        "SELECT p.partition_id, COALESCE(h.last_seq, 0) AS head_seq, h.last_hash AS head_hash,
+                COALESCE(h.unchained_count, 0) AS unchained_count, c.id AS checkpoint_id
+         FROM (SELECT partition_id FROM audit_chain_heads
+               UNION SELECT partition_id FROM audit_checkpoints) p
+         LEFT JOIN audit_chain_heads h USING (partition_id)
+         LEFT JOIN LATERAL (
+             SELECT * FROM audit_checkpoints c WHERE c.partition_id = p.partition_id
+             ORDER BY c.last_seq DESC, (c.key_id = $1) DESC, c.created_at DESC LIMIT 1
+         ) c ON true
+         WHERE (COALESCE(h.last_seq, 0), h.last_hash, $1)
+               IS DISTINCT FROM (COALESCE(c.last_seq, 0), c.chain_hash, COALESCE(c.key_id, $1))
+         ORDER BY p.partition_id",
+    )
+    .bind(first.id())
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut report = AdvanceReport::default();
+    for chain in due {
+        let partition = Partition::from_id(chain.partition_id);
+        match verify_growth(&mut *conn, partition, &chain, keys).await {
+            Ok(tail) => {
+                if chain.checkpoint_id.is_none() {
+                    report.first_signed.push(FirstSigned {
+                        partition,
+                        entries: tail.seq,
+                        first_entry_at: first_entry_at(&mut *conn, partition).await?,
+                    });
+                }
+                report.created.push(
+                    sign_checkpoint(
+                        &mut *conn,
+                        first,
+                        partition,
+                        tail,
+                        chain.unchained_count,
+                        created_at,
+                    )
+                    .await?,
+                );
+            }
+            Err(e @ AuditChainError::Database(_)) => return Err(e),
+            Err(e) => report.refused.push(e),
+        }
+    }
+    Ok(report)
+}
+
+async fn first_entry_at(
+    conn: &mut PgConnection,
+    partition: Partition,
+) -> Result<OffsetDateTime, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT created_at FROM audit_logs
+         WHERE COALESCE(tenant_id, '00000000-0000-0000-0000-000000000000'::uuid) = $1
+           AND chain_seq = 1",
+    )
+    .bind(partition.id())
+    .fetch_one(conn)
+    .await
+}
+
+#[derive(sqlx::FromRow)]
+struct DueChain {
+    partition_id: Uuid,
+    head_seq: i64,
+    head_hash: Option<Vec<u8>>,
+    unchained_count: i64,
+    checkpoint_id: Option<Uuid>,
+}
+
+/// Check the entries after the last checkpoint and return the end of the chain.
+async fn verify_growth(
+    conn: &mut PgConnection,
+    partition: Partition,
+    chain: &DueChain,
+    keys: &[MacKey],
+) -> Result<Link, AuditChainError> {
+    let broken = |seq, entry_id, kind| {
+        Err(AuditChainError::Broken(Break {
+            partition,
+            seq,
+            entry_id,
+            kind,
+        }))
+    };
+    let mut walk = ChainWalk::from_start(partition);
+    let mut tail = None;
+    if let Some(id) = chain.checkpoint_id {
+        let c: Checkpoint = sqlx::query_as(
+            "SELECT id, partition_id, last_seq, last_entry_id, chain_hash, unchained_count,
+                    algorithm, key_id, signature, created_at
+             FROM audit_checkpoints WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let Some(key) = signing_key(keys, &c) else {
+            return Err(AuditChainError::SigningKeyNotLoaded {
+                partition,
+                key_id: c.key_id,
+            });
+        };
+        if !key.verify(&c.message(), &c.signature) {
+            return broken(Some(c.last_seq), None, BreakKind::InvalidCheckpoint);
+        }
+        if c.unchained_count != chain.unchained_count {
+            return broken(None, None, BreakKind::UnchainedCountChanged);
+        }
+        if chain.head_seq < c.last_seq {
+            return broken(Some(chain.head_seq + 1), None, BreakKind::TruncatedTail);
+        }
+        walk.seq = c.last_seq;
+        walk.hash.clone_from(&c.chain_hash);
+        tail = Some(Link {
+            seq: c.last_seq,
+            entry_id: c.last_entry_id,
+            hash: c.chain_hash,
+        });
+    }
+    loop {
+        let (links, problem) = walk.next_page(&mut *conn, chain.head_seq).await?;
+        if let Some(b) = problem {
+            return Err(AuditChainError::Broken(b));
+        }
+        let Some(last) = links.into_iter().next_back() else {
+            break;
+        };
+        tail = Some(last);
+    }
+    if walk.seq < chain.head_seq {
+        return broken(Some(walk.seq + 1), None, BreakKind::TruncatedTail);
+    }
+    match tail {
+        Some(t) if chain.head_hash.as_ref() == Some(&t.hash) => Ok(t),
+        t => broken(
+            Some(walk.seq),
+            t.map(|t| t.entry_id),
+            BreakKind::HeadMismatch,
+        ),
+    }
+}
+
+/// Outcome of [`scheduled_checkpoints`].
+#[derive(Debug)]
+pub enum ScheduledRun {
+    Done(AdvanceReport),
+    /// Another worker did it, or is doing it. Ask again after this time.
+    NotDue(Duration),
+}
+
+/// Run [`advance_checkpoints`] at most once per `interval` across all workers. Call it in its own
+/// transaction with a platform context: a lock is held until that ends.
+pub async fn scheduled_checkpoints(
+    conn: &mut PgConnection,
+    keys: &[MacKey],
+    interval: Duration,
+) -> Result<ScheduledRun, AuditChainError> {
+    ensure_complete_view(&mut *conn).await?;
+    let locked: bool = sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock(hashtextextended('rustwa:audit_checkpoints', 0))",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if !locked {
+        return Ok(ScheduledRun::NotDue(interval.min(LOCK_RETRY)));
+    }
+    // A new statement after taking the lock, so it sees what the previous holder committed.
+    // Checkpoints dated in the future (a clock that was wrong) must not stop the schedule.
+    let age: Option<f64> = sqlx::query_scalar(
+        "SELECT extract(epoch FROM clock_timestamp() - max(created_at))::float8
+         FROM audit_checkpoints WHERE created_at <= clock_timestamp()",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let age = age.and_then(|secs| Duration::try_from_secs_f64(secs).ok());
+    match age.and_then(|age| interval.checked_sub(age)) {
+        Some(rest) if !rest.is_zero() => Ok(ScheduledRun::NotDue(rest)),
+        _ => Ok(ScheduledRun::Done(advance_checkpoints(conn, keys).await?)),
+    }
+}
+
+/// The last checkpoint of every partition signed with the given key, for copies outside the
+/// database.
+pub async fn latest_checkpoints(
+    conn: &mut PgConnection,
+    key_id: &str,
+) -> Result<Vec<Checkpoint>, AuditChainError> {
+    ensure_complete_view(&mut *conn).await?;
+    Ok(sqlx::query_as(
+        "SELECT DISTINCT ON (partition_id)
+                id, partition_id, last_seq, last_entry_id, chain_hash, unchained_count,
+                algorithm, key_id, signature, created_at
+         FROM audit_checkpoints WHERE key_id = $1
+         ORDER BY partition_id, last_seq DESC, created_at DESC",
+    )
+    .bind(key_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Partitions by the key of their last checkpoint; `None` = never signed. Shows whether an old
+/// master key is still needed to go on signing.
+pub async fn last_signers(
+    conn: &mut PgConnection,
+    preferred_key_id: &str,
+) -> Result<Vec<(Option<String>, i64)>, AuditChainError> {
+    ensure_complete_view(&mut *conn).await?;
+    Ok(sqlx::query_as(
+        "SELECT c.key_id, count(*) FROM audit_chain_heads h
+         LEFT JOIN LATERAL (
+             SELECT key_id FROM audit_checkpoints c WHERE c.partition_id = h.partition_id
+             ORDER BY c.last_seq DESC, (c.key_id = $1) DESC LIMIT 1
+         ) c ON true
+         WHERE h.last_seq > 0 GROUP BY 1 ORDER BY 1",
+    )
+    .bind(preferred_key_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use base64::Engine as _;
     use rustwa_crypto::MasterKey;
     use sqlx::{Connection, PgPool};
@@ -873,7 +1314,11 @@ mod tests {
         )
         .await;
         let blind = check(db.pool(), &[], &[]).await;
-        assert_eq!(blind.first_break(), None);
+        let b = blind.first_break().unwrap();
+        assert_eq!(
+            (b.seq, b.kind),
+            (Some(4), BreakKind::UncheckedCheckpointMismatch)
+        );
         assert_eq!(blind.partitions[0].checkpoints_unchecked, 1);
         assert!(!blind.checkpoints_complete());
         let b = first_break(db.pool(), &keys, &[]).await;
@@ -909,7 +1354,11 @@ mod tests {
             None,
         )
         .await;
-        assert_eq!(check(db.pool(), &[], &[]).await.first_break(), None);
+        let b = first_break(db.pool(), &[], &[]).await;
+        assert_eq!(
+            (b.seq, b.kind),
+            (Some(3), BreakKind::UncheckedCheckpointMismatch)
+        );
         let b = first_break(db.pool(), &keys, &[]).await;
         assert_eq!((b.seq, b.kind), (Some(3), BreakKind::CheckpointMismatch));
         let mut conn = db.pool().acquire().await.unwrap();
@@ -931,8 +1380,173 @@ mod tests {
         assert_eq!(b.kind, BreakKind::InvalidCheckpoint);
         // Kunci lain: tidak diperiksa, bukan lolos.
         let other = check(db.pool(), &[key(2)], &[]).await;
+        assert_eq!(other.first_break(), None);
         assert_eq!(other.partitions[0].checkpoints_unchecked, 1);
         assert!(!other.checkpoints_complete());
+        db.cleanup().await;
+    }
+
+    async fn advance(pool: &PgPool, keys: &[MacKey]) -> AdvanceReport {
+        let mut conn = pool.acquire().await.unwrap();
+        advance_checkpoints(&mut conn, keys).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_chains_that_grew_get_a_new_checkpoint() {
+        let db = TestDb::new().await;
+        let (a, b) = (Uuid::now_v7(), Uuid::now_v7());
+        for owner in [None, Some(a), Some(b)] {
+            fill(db.pool(), owner, 2).await;
+        }
+        let keys = [key(1)];
+        assert_eq!(advance(db.pool(), &keys).await.created.len(), 3);
+        assert!(advance(db.pool(), &keys).await.created.is_empty());
+        fill(db.pool(), Some(a), 1).await;
+        let report = advance(db.pool(), &keys).await;
+        assert!(report.refused.is_empty());
+        assert_eq!(report.created.len(), 1);
+        assert_eq!(report.created[0].partition(), Partition::Tenant(a));
+        assert_eq!(report.created[0].last_seq, 3);
+        let full = check(db.pool(), &keys, &[]).await;
+        assert_eq!(full.first_break(), None);
+        assert!(full.checkpoints_complete());
+        db.cleanup().await;
+    }
+
+    #[tokio::test]
+    async fn a_refused_chain_does_not_stop_the_others() {
+        for (sql, kind) in [
+            (
+                "UPDATE audit_logs SET action = 'evil' WHERE chain_seq = 4 AND tenant_id = $1",
+                BreakKind::ModifiedEntry,
+            ),
+            (
+                "DELETE FROM audit_logs WHERE chain_seq = 4 AND tenant_id = $1",
+                BreakKind::MissingEntry,
+            ),
+            (
+                "DELETE FROM audit_logs WHERE chain_seq = 5 AND tenant_id = $1",
+                BreakKind::TruncatedTail,
+            ),
+            (
+                "UPDATE audit_chain_heads SET last_seq = 1 WHERE partition_id = $1",
+                BreakKind::TruncatedTail,
+            ),
+            (
+                "UPDATE audit_chain_heads SET last_hash = sha256('x') WHERE partition_id = $1",
+                BreakKind::HeadMismatch,
+            ),
+            (
+                "UPDATE audit_checkpoints SET chain_hash = sha256('x') WHERE partition_id = $1",
+                BreakKind::InvalidCheckpoint,
+            ),
+            (
+                "DELETE FROM audit_chain_heads WHERE partition_id = $1",
+                BreakKind::TruncatedTail,
+            ),
+        ] {
+            let db = TestDb::new().await;
+            let keys = [key(1)];
+            let (bad, good) = (Uuid::now_v7(), Uuid::now_v7());
+            for (owner, n) in [(bad, 2), (good, 1)] {
+                fill(db.pool(), Some(owner), n).await;
+            }
+            assert_eq!(advance(db.pool(), &keys).await.created.len(), 2);
+            for (owner, n) in [(bad, 3), (good, 1)] {
+                fill(db.pool(), Some(owner), n).await;
+            }
+            tamper(db.pool(), sql, Some(bad)).await;
+            let report = advance(db.pool(), &keys).await;
+            assert_eq!(report.created.len(), 1, "{sql}");
+            assert_eq!(report.created[0].partition(), Partition::Tenant(good));
+            assert!(
+                matches!(&report.refused[..], [AuditChainError::Broken(b)]
+                    if b.kind == kind && b.partition == Partition::Tenant(bad)),
+                "{sql}: {:?}",
+                report.refused
+            );
+            db.cleanup().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rewritten_log_contradicts_checkpoints_of_a_retired_key() {
+        let db = TestDb::new().await;
+        fill(db.pool(), None, 5).await;
+        let external = checkpoint(db.pool(), &[key(1)]).await;
+        for sql in [
+            "ALTER TABLE audit_logs DISABLE TRIGGER USER",
+            "ALTER TABLE audit_chain_heads DISABLE TRIGGER USER",
+            "ALTER TABLE audit_checkpoints DISABLE TRIGGER USER",
+            "DELETE FROM audit_checkpoints",
+            "DELETE FROM audit_logs",
+            "DELETE FROM audit_chain_heads",
+        ] {
+            sqlx::query(sql).execute(db.pool()).await.unwrap();
+        }
+        fill(db.pool(), None, 4).await;
+
+        // Too short, then long enough: the copy outside the database disagrees either way.
+        let b = first_break(db.pool(), &[key(2)], &external).await;
+        assert_eq!(
+            (b.seq, b.kind),
+            (Some(5), BreakKind::UncheckedCheckpointMismatch)
+        );
+        fill(db.pool(), None, 2).await;
+        let signed = advance(db.pool(), &[key(2)]).await;
+        assert_eq!((signed.created.len(), signed.refused.len()), (1, 0));
+        assert_eq!(signed.first_signed[0].entries, 6);
+        let b = first_break(db.pool(), &[key(2)], &external).await;
+        assert_eq!(
+            (b.seq, b.kind),
+            (Some(5), BreakKind::UncheckedCheckpointMismatch)
+        );
+        let b = first_break(db.pool(), &[key(2), key(1)], &external).await;
+        assert_eq!(b.kind, BreakKind::CheckpointMismatch);
+        db.cleanup().await;
+    }
+
+    #[tokio::test]
+    async fn checkpoints_continue_across_a_key_change() {
+        let db = TestDb::new().await;
+        fill(db.pool(), None, 2).await;
+        advance(db.pool(), &[key(1)]).await;
+        fill(db.pool(), None, 1).await;
+
+        // The new key alone does not vouch for what only the old one can check.
+        let report = advance(db.pool(), &[key(2)]).await;
+        assert!(report.created.is_empty());
+        assert!(matches!(
+            report.refused[..],
+            [AuditChainError::SigningKeyNotLoaded { .. }]
+        ));
+        let report = check(db.pool(), &[key(2)], &[]).await;
+        assert_eq!(report.first_break(), None);
+        assert!(!report.checkpoints_complete());
+        assert!(report.partitions[0].unchecked_key_ids.contains(key(1).id()));
+
+        // Both keys: signed again with the new one, once, even if the chain did not grow.
+        let both = [key(2), key(1)];
+        advance(db.pool(), &[key(1)]).await;
+        assert_eq!(advance(db.pool(), &both).await.created.len(), 1);
+        assert!(advance(db.pool(), &both).await.created.is_empty());
+        assert!(checkpoint(db.pool(), &both).await.is_empty());
+        let mut conn = db.pool().acquire().await.unwrap();
+        let signers = last_signers(&mut conn, key(2).id()).await.unwrap();
+        assert_eq!(signers, [(Some(key(2).id().to_owned()), 1)]);
+        drop(conn);
+
+        // From now on the new key is enough, and the old one still verifies its own.
+        fill(db.pool(), None, 1).await;
+        assert_eq!(advance(db.pool(), &[key(2)]).await.created.len(), 1);
+        assert!(
+            check(db.pool(), &[key(2)], &[])
+                .await
+                .checkpoints_complete()
+        );
+        let all = check(db.pool(), &both, &[]).await;
+        assert_eq!(all.partitions[0].checkpoints_unchecked, 0);
+        assert_eq!(all.partitions[0].checkpoints_verified, 4);
         db.cleanup().await;
     }
 

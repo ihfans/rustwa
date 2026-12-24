@@ -720,3 +720,39 @@ async fn platform_sessions_end_after_eight_hours() {
     a.get("/v1/auth/me").await.ok();
     f.cleanup().await;
 }
+
+/// With a separate admin address, passkeys work there too, and nowhere else.
+#[tokio::test]
+async fn passkeys_are_accepted_at_the_admin_address() {
+    let f = Fixture::with_config(rustwa_config::Config {
+        // Development accepts every port, which would prove nothing.
+        env: rustwa_config::Environment::Production,
+        public_url: Some(ORIGIN.into()),
+        admin_bind: Some("127.0.0.1:8081".into()),
+        admin_url: Some("http://localhost:8081".into()),
+        ..Default::default()
+    })
+    .await;
+    f.finish_setup().await;
+    f.user("a@example.com").await;
+    let mut c = f.login_step_up("a@example.com").await;
+    let mut a = Authenticator::new();
+    enrol_passkey(&mut c, &mut a).await;
+    sign_in_with_passkey(&f, "a@example.com", &mut a).await;
+    a.origin = "http://localhost:8081";
+    sign_in_with_passkey(&f, "a@example.com", &mut a).await;
+
+    a.origin = "http://localhost:8082";
+    let (mut c, token, _) = begin(&f, "a@example.com").await;
+    let options = c
+        .post("/v1/auth/login/options", json!({"mfa_token": token}))
+        .await
+        .ok();
+    c.post(
+        "/v1/auth/login/mfa",
+        json!({"mfa_token": token, "passkey": a.get(&options)}),
+    )
+    .await
+    .err(401, "MFA_INVALID");
+    f.cleanup().await;
+}

@@ -2,11 +2,10 @@
 
 use axum::extract::{Path, Query, State};
 use http::Method;
-use rustwa_core::{Error, IdPrefix};
+use rustwa_core::IdPrefix;
 use rustwa_storage::audit::{self, ActorType};
 use rustwa_tenancy::{Permission, PlatformAccess, TenantStatus, platform_tx, tenants};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
@@ -14,6 +13,8 @@ use crate::access::{Access, ApiRoutes, PlatformAuth, display_id};
 use crate::error::ErrorEnvelope;
 use crate::extract::{ApiJson, Meta, Paging, invalid_field, paged, parse_id};
 use crate::{ApiError, ApiResponse, AppState};
+
+use super::parse_reason;
 
 pub fn routes(state: &AppState) -> ApiRoutes {
     let read = Access::Platform(Permission::PlatformTenantRead);
@@ -151,16 +152,7 @@ pub async fn suspend(
     Path(id): Path<String>,
     ApiJson(body): ApiJson<SuspendRequest>,
 ) -> Result<ApiResponse<Tenant>, ApiError> {
-    let reason = body.reason.trim();
-    if reason.is_empty() {
-        return Err(Error::validation(json!({ "reason": "required" })).into());
-    }
-    if reason.chars().count() > 500 {
-        return Err(Error::validation(json!({ "reason": "too_long" })).into());
-    }
-    if reason.chars().any(char::is_control) {
-        return Err(invalid_field("reason"));
-    }
+    let reason = parse_reason(&body.reason)?;
     set_status(
         &state,
         &auth,

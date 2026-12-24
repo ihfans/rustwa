@@ -31,6 +31,7 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         "platform_viewer",
     ];
     const MANAGE: &[&str] = &["platform_owner", "platform_admin"];
+    const SUPPORT: &[&str] = &["platform_owner", "platform_admin", "platform_support"];
     BTreeMap::from([
         ("GET /v1/users", USERS),
         ("PATCH /v1/users/{id}", USERS),
@@ -50,6 +51,11 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("GET /admin/v1/tenants/{id}", READ),
         ("POST /admin/v1/tenants/{id}/suspend", MANAGE),
         ("POST /admin/v1/tenants/{id}/reactivate", MANAGE),
+        ("GET /admin/v1/tenants/{id}/quotas", READ),
+        ("PATCH /admin/v1/tenants/{id}/quotas", MANAGE),
+        ("GET /admin/v1/users", SUPPORT),
+        ("GET /admin/v1/audit-logs", MANAGE),
+        ("POST /admin/v1/audit-logs/verify", MANAGE),
     ])
 }
 
@@ -191,6 +197,7 @@ async fn sensitive_routes_need_step_up() {
     let expected = [
         "DELETE /v1/auth/passkeys/{id}",
         "DELETE /v1/auth/totp",
+        "PATCH /admin/v1/tenants/{id}/quotas",
         "PATCH /v1/security/settings",
         "POST /admin/v1/tenants/{id}/reactivate",
         "POST /admin/v1/tenants/{id}/suspend",

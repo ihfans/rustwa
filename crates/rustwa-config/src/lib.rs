@@ -6,7 +6,7 @@
 //! proses gagal start dengan daftar masalah yang jelas.
 
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use figment::Figment;
@@ -85,6 +85,10 @@ pub struct Config {
     pub public_url: Option<String>,
     /// Izinkan `RUSTWA_PUBLIC_URL` non-HTTPS di production (flag `--insecure-allow-http`).
     pub insecure_allow_http: bool,
+    /// Address of a second listener. When set, only that one serves `/admin/v1` and `/metrics`.
+    pub admin_bind: Option<String>,
+    /// Address people open to reach the admin listener. Unset = same as `public_url`.
+    pub admin_url: Option<String>,
 
     pub database_url: Option<SecretString>,
     /// File berisi password DB; disisipkan ke `DATABASE_URL` yang tidak memuat password.
@@ -109,6 +113,13 @@ pub struct Config {
     pub storage_bucket: Option<String>,
     /// File master key (KEK): 32 byte acak dalam base64. Wajib di production.
     pub master_key_file: Option<PathBuf>,
+    /// Second master key while the master key is being changed: only opens what it protects,
+    /// never protects anything new. See `docs/security/key-management.md`.
+    pub secondary_master_key_file: Option<PathBuf>,
+    /// Start even if stored encryption keys cannot be opened with the loaded master keys.
+    pub allow_unreadable_keys: bool,
+    /// How often the worker signs the end of the audit log. 0 = never.
+    pub audit_checkpoint_interval_secs: u64,
 
     /// Mail server, `smtps://` or `smtp://` (STARTTLS). Unset = no email.
     pub smtp_url: Option<SecretString>,
@@ -140,6 +151,8 @@ impl Default for Config {
             mode: Mode::All,
             public_url: None,
             insecure_allow_http: false,
+            admin_bind: None,
+            admin_url: None,
             database_url: None,
             database_password_file: None,
             db_max_connections: 10,
@@ -155,6 +168,9 @@ impl Default for Config {
             storage_backend: StorageBackend::Local,
             storage_bucket: None,
             master_key_file: None,
+            secondary_master_key_file: None,
+            allow_unreadable_keys: false,
+            audit_checkpoint_interval_secs: 3600,
             smtp_url: None,
             smtp_password_file: None,
             mail_from: None,
@@ -261,6 +277,8 @@ impl Config {
             },
         }
 
+        self.validate_admin_listener(&mut problems);
+
         if let Some(db) = &self.database_url {
             let url = db.expose();
             if !(url.starts_with("postgres://") || url.starts_with("postgresql://")) {
@@ -287,6 +305,17 @@ impl Config {
         }
         if self.is_production() && self.master_key_file.is_none() {
             problems.push("RUSTWA_MASTER_KEY_FILE is required in production".into());
+        }
+        if self.secondary_master_key_file().is_some() && self.master_key_file.is_none() {
+            problems.push(
+                "RUSTWA_SECONDARY_MASTER_KEY_FILE needs RUSTWA_MASTER_KEY_FILE as well".into(),
+            );
+        }
+        if !matches!(self.audit_checkpoint_interval_secs, 0 | 60..=604_800) {
+            problems.push(
+                "RUSTWA_AUDIT_CHECKPOINT_INTERVAL_SECS must be 0 (off) or between 60 and 604800"
+                    .into(),
+            );
         }
         if !(1..=1000).contains(&self.db_max_connections) {
             problems.push("RUSTWA_DB_MAX_CONNECTIONS must be between 1 and 1000".into());
@@ -359,6 +388,78 @@ impl Config {
         }
     }
 
+    fn validate_admin_listener(&self, problems: &mut Vec<String>) {
+        let admin_url = non_empty(&self.admin_url);
+        let Some(bind) = non_empty(&self.admin_bind) else {
+            if admin_url.is_some() {
+                problems.push("RUSTWA_ADMIN_URL needs RUSTWA_ADMIN_BIND".into());
+            }
+            return;
+        };
+        match bind.parse::<SocketAddr>() {
+            Ok(admin) if admin.port() != 0 => {
+                let public = self.bind_addr();
+                let same_ip = admin.ip() == public.ip()
+                    || admin.ip().is_unspecified()
+                    || public.ip().is_unspecified();
+                if admin.port() == public.port() && same_ip {
+                    problems.push(format!(
+                        "RUSTWA_ADMIN_BIND {admin} overlaps the public listener {public}"
+                    ));
+                }
+            }
+            _ => problems.push(format!(
+                "RUSTWA_ADMIN_BIND must be an address and port like 127.0.0.1:8081 (got {bind:?})"
+            )),
+        }
+
+        // The admin panel opens only after signing in with a passkey. Browsers offer one only on
+        // its own host name or a subdomain of it, over HTTPS or on localhost.
+        let site = self.site_url();
+        if self.mode.runs_api() && !supports_passkeys(&site) {
+            problems.push(
+                "RUSTWA_ADMIN_BIND needs a RUSTWA_PUBLIC_URL where passkeys work: https:// with a \
+                 host name, or http://localhost"
+                    .into(),
+            );
+        }
+        let Some(raw) = admin_url else { return };
+        let url = match url::Url::parse(raw) {
+            Ok(u)
+                if matches!(u.scheme(), "http" | "https")
+                    && u.path() == "/"
+                    && u.query().is_none()
+                    && u.fragment().is_none()
+                    && u.username().is_empty()
+                    && u.password().is_none() =>
+            {
+                u
+            }
+            _ => {
+                problems.push(
+                    "RUSTWA_ADMIN_URL must be an origin like https://admin.wa.example.com".into(),
+                );
+                return;
+            }
+        };
+        let (host, site_host) = (
+            url.host_str().unwrap_or_default(),
+            site.host_str().unwrap_or_default(),
+        );
+        if host != site_host && !host.ends_with(&format!(".{site_host}")) {
+            problems.push(format!(
+                "RUSTWA_ADMIN_URL must use the host of RUSTWA_PUBLIC_URL or a subdomain of it, \
+                 because passkeys are bound to {site_host}"
+            ));
+        }
+        // Session cookies carry `Secure` when the public URL is HTTPS.
+        if url.scheme() != "https" && site.scheme() == "https" {
+            problems.push("RUSTWA_ADMIN_URL must use https:// when RUSTWA_PUBLIC_URL does".into());
+        } else if !supports_passkeys(&url) {
+            problems.push("RUSTWA_ADMIN_URL must use https://, or http://localhost".into());
+        }
+    }
+
     /// Peringatan non-fatal yang sebaiknya dicatat saat startup.
     pub fn warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -382,6 +483,19 @@ impl Config {
                 "listening on all interfaces ({}); make sure a firewall/reverse proxy protects this port",
                 self.host
             ));
+        }
+        if let Some(admin) = self.admin_bind_addr() {
+            if admin.ip().is_unspecified() {
+                out.push(format!(
+                    "the admin listener accepts connections on all interfaces ({admin}); restrict it to a private network"
+                ));
+            }
+            if self.is_production() && self.mode.runs_api() && self.admin_url().is_none() {
+                out.push(
+                    "RUSTWA_ADMIN_URL is not set: signing in on the admin listener works only at the address in RUSTWA_PUBLIC_URL"
+                        .into(),
+                );
+            }
         }
         if self.env != Environment::Production && self.public_url.is_none() {
             out.push("RUSTWA_PUBLIC_URL is not set (fine for local development)".into());
@@ -463,6 +577,12 @@ impl Config {
             warnings
                 .extend(check_master_key_file(path).map_err(|m| ConfigError::Invalid(vec![m]))?);
         }
+        if let Some(path) = self.secondary_master_key_file() {
+            warnings.extend(
+                check_key_file(path, "RUSTWA_SECONDARY_MASTER_KEY_FILE")
+                    .map_err(|m| ConfigError::Invalid(vec![m]))?,
+            );
+        }
         if let Some(path) = &self.database_password_file {
             warnings.extend(
                 check_permissions(path, "RUSTWA_DATABASE_PASSWORD_FILE")
@@ -478,6 +598,29 @@ impl Config {
         Ok(warnings)
     }
 
+    /// The secondary master key file; an empty value, as Compose passes it, means "not set".
+    pub fn secondary_master_key_file(&self) -> Option<&Path> {
+        self.secondary_master_key_file
+            .as_deref()
+            .filter(|p| !p.as_os_str().is_empty())
+    }
+
+    /// All configured master key files, the current one first. Use every one of them to check
+    /// audit checkpoints.
+    pub fn master_key_files(&self) -> Vec<&Path> {
+        self.master_key_file
+            .as_deref()
+            .into_iter()
+            .chain(self.secondary_master_key_file())
+            .collect()
+    }
+
+    /// `None` = no scheduled audit checkpoints.
+    pub fn audit_checkpoint_interval(&self) -> Option<Duration> {
+        (self.audit_checkpoint_interval_secs > 0)
+            .then(|| Duration::from_secs(self.audit_checkpoint_interval_secs))
+    }
+
     pub fn is_production(&self) -> bool {
         self.env == Environment::Production
     }
@@ -489,6 +632,16 @@ impl Config {
             .parse::<IpAddr>()
             .unwrap_or(IpAddr::from([127, 0, 0, 1]));
         SocketAddr::new(ip, self.port)
+    }
+
+    /// Address of the separate admin listener, if there is one.
+    pub fn admin_bind_addr(&self) -> Option<SocketAddr> {
+        non_empty(&self.admin_bind)?.parse().ok()
+    }
+
+    /// Address people open to reach the admin listener, when it differs from [`Self::site_url`].
+    pub fn admin_url(&self) -> Option<url::Url> {
+        url::Url::parse(non_empty(&self.admin_url)?).ok()
     }
 
     /// Format log efektif: JSON di production, pretty di lainnya (kecuali diatur eksplisit).
@@ -556,23 +709,26 @@ impl Config {
 }
 
 /// Validasi file master key: base64 (standar) yang ter-decode menjadi tepat 32 byte.
-pub fn check_master_key_file(path: &std::path::Path) -> Result<Vec<String>, String> {
+pub fn check_master_key_file(path: &Path) -> Result<Vec<String>, String> {
+    check_key_file(path, "RUSTWA_MASTER_KEY_FILE")
+}
+
+fn check_key_file(path: &Path, name: &str) -> Result<Vec<String>, String> {
     use base64::Engine as _;
     let content = std::fs::read_to_string(path)
-        .map_err(|e| format!("cannot read RUSTWA_MASTER_KEY_FILE {}: {e}", path.display()))?;
+        .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))?;
     let decoded = base64::engine::general_purpose::STANDARD
         .decode(content.trim())
         .map_err(|_| {
-            "RUSTWA_MASTER_KEY_FILE must contain base64 (generate with: openssl rand -base64 32)"
-                .to_owned()
+            format!("{name} must contain base64 (generate with: openssl rand -base64 32)")
         })?;
     if decoded.len() != 32 {
         return Err(format!(
-            "RUSTWA_MASTER_KEY_FILE must decode to exactly 32 bytes (got {})",
+            "{name} must decode to exactly 32 bytes (got {})",
             decoded.len()
         ));
     }
-    check_permissions(path, "RUSTWA_MASTER_KEY_FILE")
+    check_permissions(path, name)
 }
 
 /// Cek izin file secret (Unix). World-writable = error; dapat dibaca grup/lainnya = peringatan
@@ -610,6 +766,21 @@ pub fn parse_network(s: &str) -> Option<IpNet> {
     s.parse::<IpNet>()
         .ok()
         .or_else(|| s.parse::<IpAddr>().ok().map(IpNet::from))
+}
+
+/// An empty variable, as Compose passes it, means "not set".
+fn non_empty(value: &Option<String>) -> Option<&str> {
+    value.as_deref().map(str::trim).filter(|v| !v.is_empty())
+}
+
+/// Whether browsers offer passkeys at this address.
+fn supports_passkeys(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(host)) => {
+            url.scheme() == "https" || host == "localhost" || host.ends_with(".localhost")
+        }
+        _ => false,
+    }
 }
 
 fn split_list(s: &str) -> impl Iterator<Item = &str> {
@@ -878,6 +1049,40 @@ mod tests {
     }
 
     #[test]
+    fn secondary_master_key_and_checkpoint_interval() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = Config {
+            secondary_master_key_file: Some(PathBuf::new()),
+            ..Config::default()
+        };
+        c.validate().unwrap();
+        assert!(c.master_key_files().is_empty());
+        c.secondary_master_key_file = Some(dir.path().join("old"));
+        assert!(c.validate().is_err(), "secondary without a master key");
+        c.master_key_file = Some(dir.path().join("new"));
+        c.validate().unwrap();
+        assert_eq!(
+            c.master_key_files(),
+            [dir.path().join("new"), dir.path().join("old")]
+        );
+        let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+        std::fs::write(dir.path().join("new"), key).unwrap();
+        let error = c.validate_secret_files().unwrap_err().to_string();
+        assert!(
+            error.contains("RUSTWA_SECONDARY_MASTER_KEY_FILE"),
+            "{error}"
+        );
+        std::fs::write(dir.path().join("old"), key).unwrap();
+        c.validate_secret_files().unwrap();
+
+        for (secs, ok) in [(0, true), (59, false), (60, true), (604_801, false)] {
+            c.audit_checkpoint_interval_secs = secs;
+            assert_eq!(c.validate().is_ok(), ok, "{secs}");
+            assert_eq!(c.audit_checkpoint_interval().is_none(), secs == 0);
+        }
+    }
+
+    #[test]
     fn storage_backend_s3_requires_bucket() {
         Jail::expect_with(|jail| {
             jail.set_env("RUSTWA_STORAGE_BACKEND", "s3");
@@ -900,6 +1105,88 @@ mod tests {
         };
         let json = serde_json::to_string(&c).unwrap();
         assert!(!json.contains("topsecret"));
+    }
+
+    fn admin_config(public: &str, bind: &str, admin: &str) -> Config {
+        Config {
+            public_url: Some(public.into()),
+            admin_bind: Some(bind.into()),
+            admin_url: Some(admin.into()),
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn admin_listener_accepts_addresses_where_passkeys_work() {
+        let site = "https://wa.example.com";
+        for (public, admin) in [
+            (site, ""),
+            (site, "https://wa.example.com:8443"),
+            (site, "https://admin.wa.example.com/"),
+            ("http://localhost:8080", "http://localhost:8081"),
+        ] {
+            let c = admin_config(public, "127.0.0.1:8081", admin);
+            c.validate().unwrap();
+            assert_eq!(c.admin_bind_addr().unwrap().port(), 8081);
+            assert_eq!(c.admin_url().is_some(), !admin.is_empty());
+        }
+        // Empty variables mean "no admin listener".
+        let c = admin_config(site, "", "");
+        c.validate().unwrap();
+        assert!(c.admin_bind_addr().is_none() && c.admin_url().is_none());
+    }
+
+    #[test]
+    fn admin_listener_rejects_what_cannot_work() {
+        let site = "https://wa.example.com";
+        let bind = "127.0.0.1:8081";
+        for (public, bind, admin, expected) in [
+            (
+                site,
+                "",
+                "https://wa.example.com",
+                "needs RUSTWA_ADMIN_BIND",
+            ),
+            (site, "8081", "", "address and port"),
+            (site, "localhost:8081", "", "address and port"),
+            (site, "127.0.0.1:0", "", "address and port"),
+            (site, "127.0.0.1:8080", "", "overlaps"),
+            (site, "0.0.0.0:8080", "", "overlaps"),
+            (site, bind, "https://admin.example.com", "subdomain"),
+            (site, bind, "https://evilwa.example.com", "subdomain"),
+            (site, bind, "http://localhost:8081", "subdomain"),
+            (site, bind, "http://admin.wa.example.com", "https://"),
+            (site, bind, "https://wa.example.com/admin", "origin"),
+            (site, bind, "https://u@wa.example.com", "origin"),
+            (site, bind, "ftp://wa.example.com", "origin"),
+            ("http://192.168.1.5:8080", bind, "", "passkeys work"),
+            ("https://192.168.1.5", bind, "", "passkeys work"),
+            ("http://wa.example.com", bind, "", "passkeys work"),
+        ] {
+            let p = problems(admin_config(public, bind, admin).validate().unwrap_err());
+            assert!(
+                p.iter().any(|m| m.contains(expected)),
+                "{public} {bind} {admin}: {p:?}"
+            );
+        }
+        // A worker shows no dashboard; there the listener carries only metrics.
+        let mut worker = admin_config("https://192.168.1.5", bind, "");
+        worker.mode = Mode::Worker;
+        worker.validate().unwrap();
+    }
+
+    #[test]
+    fn admin_listener_warnings() {
+        let mut c = admin_config("https://wa.example.com", "0.0.0.0:8081", "");
+        c.env = Environment::Production;
+        let w = c.warnings().join("\n");
+        assert!(
+            w.contains("private network") && w.contains("RUSTWA_ADMIN_URL"),
+            "{w}"
+        );
+        c.admin_bind = Some("127.0.0.1:8081".into());
+        c.admin_url = Some("https://admin.wa.example.com".into());
+        assert!(c.warnings().is_empty());
     }
 
     #[test]

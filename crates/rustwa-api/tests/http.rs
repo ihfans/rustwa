@@ -438,6 +438,54 @@ async fn ops_router_has_only_system_routes() {
     db.cleanup().await;
 }
 
+/// With an admin listener, the public one does not know `/admin/v1` and `/metrics` at all.
+#[tokio::test]
+async fn public_routers_leave_out_admin_and_metrics() {
+    let db = TestDb::new().await;
+    let mut tx = db.pool().begin().await.unwrap();
+    rustwa_storage::setup::complete(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let s = state(&db, Config::default());
+    let status = async |app: &Router, method: &str, uri: &str| {
+        let req = Request::builder().method(method).uri(uri);
+        send(app, req.body(Body::empty()).unwrap()).await.0.as_u16()
+    };
+    let public = rustwa_api::public_router(s.clone());
+    let full = rustwa_api::router(s.clone());
+    let routes = rustwa_api::routes::all(&s);
+    let admin_only = |path: &str| path.starts_with("/admin/") || path == "/metrics";
+    let declared = routes.declared().iter().filter(|d| admin_only(d.path));
+    let mut seen = 0;
+    for d in declared {
+        let expected = if d.path == "/metrics" { 200 } else { 401 };
+        assert_eq!(status(&full, d.method.as_str(), d.path).await, expected);
+        assert_eq!(status(&public, d.method.as_str(), d.path).await, 404);
+        seen += 1;
+    }
+    assert_eq!(seen, 10);
+    for uri in [
+        "/metrics",
+        "/metrics/",
+        "/admin/v1",
+        "/admin/v1/",
+        "/admin/v1/x",
+    ] {
+        assert_eq!(status(&public, "GET", uri).await, 404, "{uri}");
+    }
+    for app in [&public, &full] {
+        assert_eq!(status(app, "GET", "/v1/health").await, 200);
+        assert_eq!(status(app, "GET", "/login").await, 200);
+        assert_eq!(status(app, "GET", "/v1/auth/me").await, 401);
+    }
+
+    let worker = rustwa_api::public_ops_router(s.clone());
+    assert_eq!(status(&worker, "GET", "/v1/ready").await, 200);
+    assert_eq!(status(&worker, "GET", "/metrics").await, 404);
+    let worker = rustwa_api::ops_router(s);
+    assert_eq!(status(&worker, "GET", "/metrics").await, 200);
+    db.cleanup().await;
+}
+
 #[test]
 fn every_error_code_is_translated() {
     for code in ErrorCode::ALL {

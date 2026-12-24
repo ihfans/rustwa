@@ -10,6 +10,7 @@ use rustwa_auth::AuthService;
 use rustwa_config::Config;
 use rustwa_crypto::KeyManagementProvider;
 use rustwa_storage::PgPool;
+use tokio::sync::Mutex;
 
 /// Informasi build (diisi oleh binary dari env saat kompilasi).
 #[derive(Debug, Clone, Default)]
@@ -33,6 +34,7 @@ struct Inner {
     setup_completed: AtomicBool,
     auth: AuthService,
     trusted_proxies: Vec<IpNet>,
+    audit_verification: Mutex<()>,
 }
 
 impl AppState {
@@ -44,7 +46,11 @@ impl AppState {
         kms: Option<Arc<dyn KeyManagementProvider>>,
     ) -> Self {
         let auth = AuthService::new(pool.clone())
-            .with_passkeys(&config.site_url(), !config.is_production())
+            .with_passkeys(
+                &config.site_url(),
+                config.admin_url().as_ref(),
+                !config.is_production(),
+            )
             .with_kms(kms)
             .with_site(config.site_url(), config.mail_enabled());
         Self {
@@ -57,6 +63,7 @@ impl AppState {
                 build,
                 started_at: Instant::now(),
                 setup_completed: AtomicBool::new(false),
+                audit_verification: Mutex::new(()),
             }),
         }
     }
@@ -71,6 +78,11 @@ impl AppState {
 
     pub fn trusted_proxies(&self) -> &[IpNet] {
         &self.inner.trusted_proxies
+    }
+
+    /// Held while an audit log is being verified, which reads all of it: one at a time.
+    pub fn audit_verification(&self) -> &Mutex<()> {
+        &self.inner.audit_verification
     }
 
     pub fn config(&self) -> &Config {

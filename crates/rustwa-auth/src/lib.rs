@@ -60,10 +60,12 @@ impl AuthService {
 
     /// Enable passkeys for the site at `public_url`. They stay unavailable when browsers would
     /// refuse them there: without HTTPS (except on localhost) or on a bare IP address.
+    /// `also` is a second address that accepts the same passkeys. It has to be on the same host or
+    /// a subdomain, otherwise browsers refuse them there.
     /// `any_port` accepts every port of the host, for development servers.
     #[must_use]
-    pub fn with_passkeys(mut self, public_url: &Url, any_port: bool) -> Self {
-        self.webauthn = passkey_site(public_url, any_port).map(Arc::new);
+    pub fn with_passkeys(mut self, public_url: &Url, also: Option<&Url>, any_port: bool) -> Self {
+        self.webauthn = passkey_site(public_url, also, any_port).map(Arc::new);
         self
     }
 
@@ -83,7 +85,7 @@ impl AuthService {
     }
 }
 
-fn passkey_site(public_url: &Url, any_port: bool) -> Option<Webauthn> {
+fn passkey_site(public_url: &Url, also: Option<&Url>, any_port: bool) -> Option<Webauthn> {
     let Some(Host::Domain(host)) = public_url.host() else {
         return None;
     };
@@ -93,6 +95,10 @@ fn passkey_site(public_url: &Url, any_port: bool) -> Option<Webauthn> {
     }
     let origin = Url::parse(&public_url.origin().ascii_serialization()).ok()?;
     WebauthnBuilder::new(host, &origin)
+        .map(|b| match also {
+            Some(url) => b.append_allowed_origin(url),
+            None => b,
+        })
         .and_then(|b| b.rp_name("RustWa").allow_any_port(any_port).build())
         .inspect_err(|e| tracing::error!(error = %e, "passkeys are unavailable"))
         .ok()
@@ -156,7 +162,7 @@ mod tests {
             ("http://127.0.0.1:8080", false),
         ] {
             let url = Url::parse(url).unwrap();
-            assert_eq!(passkey_site(&url, false).is_some(), ok, "{url}");
+            assert_eq!(passkey_site(&url, None, false).is_some(), ok, "{url}");
         }
     }
 }

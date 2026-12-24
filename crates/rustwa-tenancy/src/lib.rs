@@ -17,6 +17,7 @@ pub mod quota;
 mod scope;
 pub mod security;
 pub mod tenants;
+pub mod users;
 
 pub use context::{ApiKeyAccess, PlatformActor, TenantAccess, TenantContext, TenantStatus};
 pub use permission::{Permission, PlatformRole, TenantRole, tenant_permissions};

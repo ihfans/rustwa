@@ -98,7 +98,7 @@ impl KeyRow {
             .wrapped_dek
             .as_deref()
             .ok_or(EncryptionKeyError::Destroyed(self.id))?;
-        if !self.is_wrapped_by(kms) {
+        if !kms.can_unwrap(&self.kms_provider, &self.kms_key_ref) {
             return Err(self.error(CryptoError::KekMismatch {
                 expected: format!("{}:{}", kms.provider(), kms.key_ref()),
                 found: format!("{}:{}", self.kms_provider, self.kms_key_ref),
@@ -329,29 +329,106 @@ pub async fn rewrap_all(
     .await?;
     let mut rewrapped = 0;
     for row in rows.iter().filter(|r| !r.is_wrapped_by(new)) {
-        let dek = row.unwrap_dek(old).await?;
-        let wrapped = new.wrap(&dek, row.context()).await?;
-        sqlx::query(
-            "UPDATE encryption_keys
-             SET wrapped_dek = $2, kms_provider = $3, kms_key_ref = $4, rewrapped_at = now()
-             WHERE id = $1",
-        )
-        .bind(row.id)
-        .bind(wrapped)
-        .bind(new.provider())
-        .bind(new.key_ref())
-        .execute(&mut *tx)
-        .await?;
+        rewrap_row(&mut tx, old, new, row).await?;
         rewrapped += 1;
     }
     tx.commit().await?;
     Ok(rewrapped)
 }
 
+async fn rewrap_row(
+    conn: &mut PgConnection,
+    from: &dyn KeyManagementProvider,
+    to: &dyn KeyManagementProvider,
+    row: &KeyRow,
+) -> Result<()> {
+    let dek = row.unwrap_dek(from).await?;
+    let wrapped = to.wrap(&dek, row.context()).await?;
+    sqlx::query(
+        "UPDATE encryption_keys
+         SET wrapped_dek = $2, kms_provider = $3, kms_key_ref = $4, rewrapped_at = now()
+         WHERE id = $1",
+    )
+    .bind(row.id)
+    .bind(wrapped)
+    .bind(to.provider())
+    .bind(to.key_ref())
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Result of one [`rewrap_batch`].
+#[derive(Debug, Default)]
+pub struct RewrapBatch {
+    pub rewrapped: u64,
+    /// Keys that could not be opened. They are unchanged.
+    pub failed: Vec<(Uuid, EncryptionKeyError)>,
+}
+
+/// Rewrap up to `limit` DEKs that are not wrapped by the current KEK of `kms`, which must also
+/// open the old one (see `rustwa_crypto::KeyRing`). `skip` lists keys that failed before.
+///
+/// Meant for running servers: only the rows of this batch are locked, and rows locked by someone
+/// else are left for a later call, so it neither blocks readers nor deadlocks with key
+/// destruction. Commit after each batch; the work continues where it stopped. An empty result does
+/// not prove that nothing is left: check [`kek_usage`]. Needs a platform context.
+pub async fn rewrap_batch(
+    conn: &mut PgConnection,
+    kms: &dyn KeyManagementProvider,
+    skip: &[Uuid],
+    limit: i64,
+) -> Result<RewrapBatch> {
+    ensure_context(&mut *conn, None).await?;
+    let mut tx = conn.begin().await?;
+    let rows: Vec<KeyRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM encryption_keys
+         WHERE status <> 'destroyed' AND (kms_provider, kms_key_ref) <> ($1, $2)
+           AND id <> ALL($3)
+         ORDER BY id LIMIT $4 FOR UPDATE SKIP LOCKED"
+    )))
+    .bind(kms.provider())
+    .bind(kms.key_ref())
+    .bind(skip)
+    .bind(limit)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut batch = RewrapBatch::default();
+    for row in &rows {
+        match rewrap_row(&mut tx, kms, kms, row).await {
+            Ok(()) => batch.rewrapped += 1,
+            Err(e @ EncryptionKeyError::Database(_)) => return Err(e),
+            Err(e) => batch.failed.push((row.id, e)),
+        }
+    }
+    tx.commit().await?;
+    Ok(batch)
+}
+
+/// How many usable (not destroyed) DEKs one KEK wraps.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct KekUsage {
+    pub provider: String,
+    pub key_ref: String,
+    pub keys: i64,
+}
+
+/// Which KEKs the stored DEKs depend on. Needs a platform context.
+pub async fn kek_usage(conn: &mut PgConnection) -> Result<Vec<KekUsage>> {
+    ensure_context(&mut *conn, None).await?;
+    Ok(sqlx::query_as(
+        "SELECT kms_provider AS provider, kms_key_ref AS key_ref, count(*) AS keys
+         FROM encryption_keys WHERE status <> 'destroyed'
+         GROUP BY 1, 2 ORDER BY 1, 2",
+    )
+    .fetch_all(conn)
+    .await?)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use base64::Engine as _;
-    use rustwa_crypto::{FileKms, MasterKey};
+    use rustwa_crypto::{FileKms, KeyRing, MasterKey};
     use sqlx::{PgPool, Postgres, Transaction};
 
     use super::*;
@@ -507,6 +584,67 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn batches_rewrap_while_both_keys_are_readable() {
+        let db = TestDb::new().await;
+        let ring = KeyRing::new(kms(2), kms(1));
+        let mut data = Vec::new();
+        let mut c = db.pool().acquire().await.unwrap();
+        for _ in 0..5 {
+            let t = tenant(db.pool()).await;
+            let k = get_or_create_active(&mut c, &kms(1), Some(t), PURPOSE_DATA)
+                .await
+                .unwrap();
+            data.push((t, k.id(), k.encrypt(&field(Some(t)), b"x").unwrap()));
+        }
+        // A destroyed key has nothing to rewrap; a damaged one is reported and left alone.
+        destroy_tenant_keys(&mut c, data[0].0).await.unwrap();
+        sqlx::query("UPDATE encryption_keys SET wrapped_dek = sha256('x') WHERE id = $1")
+            .bind(data[1].1)
+            .execute(&mut *c)
+            .await
+            .unwrap();
+
+        // A key that is in use elsewhere is skipped instead of waited for.
+        let mut other = db.pool().begin().await.unwrap();
+        sqlx::query("SELECT id FROM encryption_keys WHERE id = $1 FOR UPDATE")
+            .bind(data[2].1)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let first = rewrap_batch(&mut c, &ring, &[], 2).await.unwrap();
+        assert_eq!((first.rewrapped, first.failed.len()), (1, 1));
+        assert_eq!(first.failed[0].0, data[1].1);
+        for (t, _, ct) in &data[2..] {
+            decrypt_field(&mut c, &ring, &field(Some(*t)), ct)
+                .await
+                .unwrap();
+        }
+        other.rollback().await.unwrap();
+
+        let skip = [data[1].1];
+        let second = rewrap_batch(&mut c, &ring, &skip, 100).await.unwrap();
+        assert_eq!((second.rewrapped, second.failed.len()), (2, 0));
+        let third = rewrap_batch(&mut c, &ring, &skip, 100).await.unwrap();
+        assert_eq!((third.rewrapped, third.failed.len()), (0, 0));
+        for (t, _, ct) in &data[2..] {
+            decrypt_field(&mut c, &kms(2), &field(Some(*t)), ct)
+                .await
+                .unwrap();
+        }
+        let mut usage = kek_usage(&mut c).await.unwrap();
+        usage.sort_by_key(|u| u.keys);
+        assert_eq!(
+            usage
+                .iter()
+                .map(|u| (u.key_ref.as_str(), u.keys))
+                .collect::<Vec<_>>(),
+            [(kms(1).key_ref(), 1), (kms(2).key_ref(), 3)]
+        );
+        drop(c);
+        db.cleanup().await;
+    }
+
+    #[tokio::test]
     async fn wrong_context_unknown_and_shredded_keys_fail() {
         let db = TestDb::new().await;
         let (a, b) = (tenant(db.pool()).await, tenant(db.pool()).await);
@@ -603,6 +741,9 @@ pub(crate) mod tests {
             .await
             .unwrap();
         assert_eq!(rewrap_all(&mut tx, &k, &kms(2)).await.unwrap(), 2);
+        let ring = KeyRing::new(kms(3), kms(2));
+        let batch = rewrap_batch(&mut tx, &ring, &[], 10).await.unwrap();
+        assert_eq!(batch.rewrapped, 2);
         tx.rollback().await.unwrap();
         db.cleanup().await;
     }

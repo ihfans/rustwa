@@ -14,10 +14,14 @@ use crate::error::ErrorEnvelope;
 use crate::{ApiError, ApiResponse, AppState};
 
 pub fn routes(state: &AppState) -> ApiRoutes {
-    let routes = ApiRoutes::new(state.clone())
+    ApiRoutes::new(state.clone())
         .route(Method::GET, "/v1/health", Access::Open, health)
         .route(Method::GET, "/v1/ready", Access::Open, ready)
-        .route(Method::GET, "/v1/version", Access::Open, version);
+        .route(Method::GET, "/v1/version", Access::Open, version)
+}
+
+pub fn metrics_routes(state: &AppState) -> ApiRoutes {
+    let routes = ApiRoutes::new(state.clone());
     if state.metrics().is_some() {
         routes.route(Method::GET, "/metrics", Access::Open, metrics)
     } else {

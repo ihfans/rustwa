@@ -4,6 +4,7 @@ mod audit_cmd;
 mod backup;
 mod cli;
 mod healthcheck;
+mod keys;
 mod mail;
 mod serve;
 
@@ -93,6 +94,7 @@ fn main() -> ExitCode {
                 key_file,
             } => backup::decrypt_file(&config, &input, &output, key_file.as_deref()).await,
             Command::Audit(command) => audit_cmd::run(&config, command).await,
+            Command::Keys(command) => keys::run(&config, command).await,
             Command::User(cli::UserCommand::ResetMfa { email }) => {
                 serve::reset_mfa(&config, &email).await
             }

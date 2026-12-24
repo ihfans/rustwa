@@ -9,7 +9,6 @@ use rustwa_auth::AuthService;
 use rustwa_auth::mail::MAIL_JOB;
 use rustwa_config::Config;
 use rustwa_core::ErrorCode;
-use rustwa_crypto::{FileKms, KeyManagementProvider};
 use rustwa_jobs::{HandlerRegistry, JobContext, JobQueue, Worker, WorkerConfig};
 use rustwa_notifications::Mailer;
 use rustwa_storage::setup::{self, EnsureOutcome};
@@ -18,7 +17,8 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::{build_info, mail};
+use crate::keys::{self, MasterKeys};
+use crate::{audit_cmd, build_info, mail};
 
 /// Interval pengecekan token setup kedaluwarsa (diterbitkan ulang bila perlu).
 const SETUP_TOKEN_REFRESH: Duration = Duration::from_secs(60);
@@ -248,6 +248,7 @@ pub async fn run(config: Config) -> Result<()> {
         .await
         .context("cannot read the attributes of the database role")?;
     check_database_role(&role, config.is_production())?;
+    let mut schema_ready = true;
     if config.auto_migrate {
         rustwa_storage::migrate(&pool)
             .await
@@ -257,6 +258,7 @@ pub async fn run(config: Config) -> Result<()> {
         .await
         .unwrap_or(false)
     {
+        schema_ready = false;
         warn!(
             "database migrations are pending (RUSTWA_AUTO_MIGRATE=false); run `rustwa-server migrate`"
         );
@@ -266,15 +268,14 @@ pub async fn run(config: Config) -> Result<()> {
     spawn_signal_handler(shutdown.clone());
 
     let config = Arc::new(config);
-    let kms: Option<Arc<dyn KeyManagementProvider>> = match &config.master_key_file {
-        Some(path) => Some(Arc::new(FileKms::from_file(path).with_context(|| {
-            format!("cannot use the master key file {}", path.display())
-        })?)),
-        None => {
-            warn!("RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled");
-            None
-        }
-    };
+    let master_keys = MasterKeys::load(&config)?;
+    if master_keys.is_none() {
+        warn!("RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled");
+    }
+    if schema_ready {
+        keys::check_readable(&pool, master_keys.as_ref(), config.allow_unreadable_keys).await?;
+    }
+    let kms = master_keys.as_ref().map(|k| k.kms.clone());
     let state = AppState::new(pool.clone(), config.clone(), metrics.clone(), build, kms);
     if config.mode.runs_api() && !state.auth().passkeys_available() {
         warn!(
@@ -319,22 +320,37 @@ pub async fn run(config: Config) -> Result<()> {
     }
 
     // HTTP: router lengkap di mode api/all; router operasional (health/metrics) di mode worker.
-    let app = if config.mode.runs_api() {
-        if !rustwa_api::dashboard::is_embedded() {
-            warn!(
-                "web dashboard is not embedded in this build (web/dist missing); serving fallback page"
-            );
-        }
+    let runs_api = config.mode.runs_api();
+    if runs_api && !rustwa_api::dashboard::is_embedded() {
+        warn!(
+            "web dashboard is not embedded in this build (web/dist missing); serving fallback page"
+        );
+    }
+    let everything = if runs_api {
         rustwa_api::router(state.clone())
     } else {
         rustwa_api::ops_router(state.clone())
     };
-    let addr = config.bind_addr();
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .with_context(|| format!("cannot bind {addr}"))?;
-    info!(%addr, "HTTP server listening");
-    {
+    // With an admin listener, the public one leaves out /admin/v1 and /metrics.
+    let servers = match config.admin_bind_addr() {
+        None => vec![("http", config.bind_addr(), everything)],
+        Some(admin) => {
+            let public = if runs_api {
+                rustwa_api::public_router(state.clone())
+            } else {
+                rustwa_api::public_ops_router(state.clone())
+            };
+            vec![
+                ("http", config.bind_addr(), public),
+                ("admin http", admin, everything),
+            ]
+        }
+    };
+    for (name, addr, app) in servers {
+        let listener = tokio::net::TcpListener::bind(addr)
+            .await
+            .with_context(|| format!("cannot bind {addr}"))?;
+        info!(%addr, listener = name, "HTTP server listening");
         let stop = shutdown.clone();
         let grace = config.shutdown_grace();
         tasks.spawn(async move {
@@ -342,12 +358,12 @@ pub async fn run(config: Config) -> Result<()> {
             let server = rustwa_api::serve(listener, app, graceful);
             tokio::pin!(server);
             tokio::select! {
-                res = &mut server => res.context("HTTP server error")?,
+                () = &mut server => {}
                 () = async { stop.cancelled().await; tokio::time::sleep(grace).await } => {
                     warn!("HTTP connections did not close within grace period; dropping them");
                 }
             }
-            Ok("http")
+            Ok(name)
         });
     }
 
@@ -364,6 +380,16 @@ pub async fn run(config: Config) -> Result<()> {
             worker.run(stop).await.context("job worker error")?;
             Ok("worker")
         });
+        if let Some((keys, interval)) = master_keys.zip(config.audit_checkpoint_interval()) {
+            tokio::spawn(audit_cmd::run_schedule(
+                pool.clone(),
+                keys.checkpoint_keys,
+                interval,
+                shutdown.clone(),
+            ));
+        } else {
+            warn!("scheduled audit checkpoints are off (no master key, or interval 0)");
+        }
     }
 
     let mut result = Ok(());

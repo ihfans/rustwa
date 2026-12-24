@@ -85,18 +85,32 @@ pub enum Command {
         input: PathBuf,
         #[arg(long, short)]
         output: PathBuf,
-        /// File master key (default: RUSTWA_MASTER_KEY_FILE).
+        /// Master key file that was in use when the backup was made (default:
+        /// RUSTWA_MASTER_KEY_FILE, then RUSTWA_SECONDARY_MASTER_KEY_FILE).
         #[arg(long)]
         key_file: Option<PathBuf>,
     },
     /// Verifikasi integritas audit log dan buat checkpoint.
     #[command(subcommand)]
     Audit(AuditCommand),
+    /// Show which master key protects the stored data, or move it to a new master key.
+    #[command(subcommand)]
+    Keys(KeysCommand),
     /// Kelola akun dari host server.
     #[command(subcommand)]
     User(UserCommand),
     /// Tampilkan versi.
     Version,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KeysCommand {
+    /// Show which master keys the stored data depends on. Non-zero exit code if one is missing.
+    Status,
+    /// Protect all stored encryption keys with RUSTWA_MASTER_KEY_FILE, opening them with
+    /// RUSTWA_SECONDARY_MASTER_KEY_FILE where needed. Servers can keep running, and it is safe to
+    /// interrupt and repeat.
+    Rewrap,
 }
 
 #[derive(Debug, Subcommand)]
@@ -119,7 +133,8 @@ pub enum UserCommand {
 pub enum AuditCommand {
     /// Periksa hash chain dan checkpoint. Exit code bukan nol bila ada kerusakan.
     Verify {
-        /// File master key (default: RUSTWA_MASTER_KEY_FILE). Ulangi untuk menyertakan kunci lama.
+        /// Master key file (default: RUSTWA_MASTER_KEY_FILE and RUSTWA_SECONDARY_MASTER_KEY_FILE).
+        /// Repeat it to include older keys.
         #[arg(long)]
         key_file: Vec<PathBuf>,
         /// Salinan checkpoint dari luar database (keluaran `audit checkpoint`). Bisa diulang.
@@ -131,13 +146,17 @@ pub enum AuditCommand {
     },
     /// Verifikasi lalu tanda tangani ujung setiap rantai.
     Checkpoint {
-        /// File master key (default: RUSTWA_MASTER_KEY_FILE). Yang pertama menandatangani,
-        /// sisanya hanya memeriksa checkpoint lama.
+        /// Master key file (default: RUSTWA_MASTER_KEY_FILE and RUSTWA_SECONDARY_MASTER_KEY_FILE).
+        /// The first one signs, the others only check older checkpoints.
         #[arg(long)]
         key_file: Vec<PathBuf>,
         /// File JSON Lines tempat checkpoint ditambahkan. Simpan di luar server database.
         #[arg(long, short)]
         output: PathBuf,
+        /// Sign even if the last checkpoint cannot be checked because its key is lost. Changes
+        /// made to the log before now are then no longer detected.
+        #[arg(long)]
+        accept_unchecked: bool,
     },
 }
 

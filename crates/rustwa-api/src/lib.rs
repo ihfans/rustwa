@@ -11,24 +11,33 @@ pub mod extract;
 pub mod middleware;
 pub mod response;
 pub mod routes;
+mod server;
 pub mod state;
-
-use std::future::Future;
-use std::net::SocketAddr;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
 
+use access::ApiRoutes;
 pub use error::ApiError;
 pub use response::ApiResponse;
+pub use server::serve;
 pub use state::{AppState, BuildInfo};
 
 /// Router lengkap (mode `api`/`all`): API `/v1` dan `/admin/v1`, OpenAPI `/docs`, `/metrics`,
 /// dashboard.
 pub fn router(state: AppState) -> Router {
-    let mut routes = routes::all(&state);
+    dashboard_router(routes::all(&state), state)
+}
+
+/// [`router`] without `/admin/v1` and `/metrics`, for the public listener of an instance that
+/// serves those on a separate one.
+pub fn public_router(state: AppState) -> Router {
+    dashboard_router(routes::public(&state), state)
+}
+
+fn dashboard_router(mut routes: ApiRoutes, state: AppState) -> Router {
     if state.config().docs_enabled {
         routes = routes.merge(docs::routes(&state));
     }
@@ -37,6 +46,12 @@ pub fn router(state: AppState) -> Router {
 
 /// Router operasional minimal (mode `worker`): health, ready, version, metrics.
 pub fn ops_router(state: AppState) -> Router {
+    let routes = routes::system::routes(&state).merge(routes::system::metrics_routes(&state));
+    finish(routes.into_router().fallback(routes::not_found), state)
+}
+
+/// [`ops_router`] without `/metrics`.
+pub fn public_ops_router(state: AppState) -> Router {
     let routes = routes::system::routes(&state);
     finish(routes.into_router().fallback(routes::not_found), state)
 }
@@ -59,18 +74,4 @@ fn finish(app: Router<AppState>, state: AppState) -> Router {
                 .layer(CompressionLayer::new()),
         )
         .with_state(state)
-}
-
-/// Jalankan server HTTP sampai `shutdown` selesai (graceful: koneksi berjalan dituntaskan).
-pub async fn serve(
-    listener: tokio::net::TcpListener,
-    app: Router,
-    shutdown: impl Future<Output = ()> + Send + 'static,
-) -> std::io::Result<()> {
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown)
-    .await
 }

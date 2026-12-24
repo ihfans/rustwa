@@ -70,6 +70,7 @@ string_enum! {
         ApprovalDecide => "approval.decide",
         PlatformTenantRead => "platform.tenant.read",
         PlatformTenantManage => "platform.tenant.manage",
+        PlatformUserRead => "platform.user.read",
         PlatformImpersonate => "platform.impersonate",
         PlatformKillswitch => "platform.killswitch",
         PlatformBilling => "platform.billing",
@@ -203,13 +204,15 @@ impl PlatformRole {
             PlatformRole::Admin => BTreeSet::from([
                 P::PlatformTenantRead,
                 P::PlatformTenantManage,
+                P::PlatformUserRead,
                 P::PlatformImpersonate,
                 P::PlatformKillswitch,
                 P::PlatformBilling,
                 P::PlatformSecurity,
             ]),
             PlatformRole::Billing => BTreeSet::from([P::PlatformTenantRead, P::PlatformBilling]),
-            PlatformRole::Support | PlatformRole::Viewer => BTreeSet::from([P::PlatformTenantRead]),
+            PlatformRole::Support => BTreeSet::from([P::PlatformTenantRead, P::PlatformUserRead]),
+            PlatformRole::Viewer => BTreeSet::from([P::PlatformTenantRead]),
         }
     }
 }

@@ -21,6 +21,7 @@ use base64::Engine as _;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rustwa_config::Config;
+use rustwa_storage::{DatabaseRole, PoolSettings};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tracing::info;
@@ -194,7 +195,10 @@ where
                         },
                     )
                     .map_err(|_| {
-                        anyhow!("backup authentication failed (wrong key or tampered file)")
+                        anyhow!(
+                            "backup authentication failed (wrong key or tampered file); a backup \
+                             made before the master key was changed needs the old key: --key-file"
+                        )
                     })?,
                 true,
             ),
@@ -214,12 +218,44 @@ where
     Ok(total)
 }
 
-fn key_for(config: &Config, key_file: Option<&Path>) -> Result<BackupKey> {
-    let path = key_file
-        .map(Path::to_path_buf)
-        .or_else(|| config.master_key_file.clone())
-        .context("no key: set RUSTWA_MASTER_KEY_FILE or pass --key-file")?;
-    BackupKey::from_master_key_file(&path)
+/// The key of `--key-file`, or those of the configured master keys, the current one first.
+fn keys_for(config: &Config, key_file: Option<&Path>) -> Result<Vec<BackupKey>> {
+    let files = match key_file {
+        Some(path) => vec![path],
+        None => config.master_key_files(),
+    };
+    if files.is_empty() {
+        bail!("no key: set RUSTWA_MASTER_KEY_FILE or pass --key-file");
+    }
+    files
+        .into_iter()
+        .map(BackupKey::from_master_key_file)
+        .collect()
+}
+
+/// `pg_dump` reads as this role. Under row-level security it stops halfway through with an error
+/// about a policy, so say up front what is wrong.
+async fn check_role(db_url: &str) -> Result<()> {
+    let settings = PoolSettings {
+        max_connections: 1,
+        ..PoolSettings::default()
+    };
+    let pool = rustwa_storage::connect(db_url, &settings)
+        .await
+        .context("cannot connect to the database")?;
+    let role = DatabaseRole::current(&pool)
+        .await
+        .context("cannot read the attributes of the database role")?;
+    pool.close().await;
+    if role.is_restricted() {
+        bail!(
+            "database role \"{}\" sees only part of the data because of row-level security, so it \
+             cannot make a backup; set DATABASE_URL to the rustwa_backup role \
+             (deploy/postgres/roles.sql)",
+            role.name
+        );
+    }
+    Ok(())
 }
 
 async fn create_private(path: &Path) -> Result<tokio::fs::File> {
@@ -239,12 +275,13 @@ pub async fn backup(
     key_file: Option<&Path>,
     pg_dump: &Path,
 ) -> Result<()> {
-    let key = key_for(config, key_file)?;
+    let key = keys_for(config, key_file)?.remove(0);
     let db_url = config.require_database_url()?;
     let url = url::Url::parse(db_url.expose()).context("DATABASE_URL is not a valid URL")?;
     if output.exists() {
         bail!("{} already exists", output.display());
     }
+    check_role(db_url.expose()).await?;
 
     let mut cmd = tokio::process::Command::new(pg_dump);
     cmd.args(["--format=custom", "--no-owner", "--no-privileges"])
@@ -318,32 +355,30 @@ pub async fn decrypt_file(
     output: &Path,
     key_file: Option<&Path>,
 ) -> Result<()> {
-    let key = key_for(config, key_file)?;
-    let reader = tokio::io::BufReader::new(
-        tokio::fs::File::open(input)
-            .await
-            .with_context(|| format!("cannot open {}", input.display()))?,
-    );
-    let partial = PathBuf::from(format!("{}.partial", output.display()));
     if output.exists() {
         bail!("{} already exists", output.display());
     }
-    let writer = tokio::io::BufWriter::new(create_private(&partial).await?);
-    match decrypt_stream(&key, reader, writer).await {
-        Ok(bytes) => {
-            tokio::fs::rename(&partial, output).await?;
-            eprintln!(
-                "Decrypted {bytes} bytes to {}. Restore with: pg_restore --no-owner -d <database> {}",
-                output.display(),
-                output.display()
-            );
-            Ok(())
+    let partial = PathBuf::from(format!("{}.partial", output.display()));
+    let mut result = Err(anyhow!("no key"));
+    for key in keys_for(config, key_file)? {
+        let file = tokio::fs::File::open(input)
+            .await
+            .with_context(|| format!("cannot open {}", input.display()))?;
+        let writer = tokio::io::BufWriter::new(create_private(&partial).await?);
+        result = decrypt_stream(&key, tokio::io::BufReader::new(file), writer).await;
+        if result.is_ok() {
+            break;
         }
-        Err(e) => {
-            let _ = tokio::fs::remove_file(&partial).await;
-            Err(e)
-        }
+        let _ = tokio::fs::remove_file(&partial).await;
     }
+    let bytes = result?;
+    tokio::fs::rename(&partial, output).await?;
+    eprintln!(
+        "Decrypted {bytes} bytes to {}. Restore with: pg_restore --no-owner -d <database> {}",
+        output.display(),
+        output.display()
+    );
+    Ok(())
 }
 
 fn decode(s: &str) -> String {
@@ -435,6 +470,58 @@ mod tests {
         assert!(BackupKey::from_master_key_file(&p).is_ok());
         std::fs::write(&p, "c2hvcnQ=").unwrap();
         assert!(BackupKey::from_master_key_file(&p).is_err());
+    }
+
+    #[tokio::test]
+    async fn old_backups_open_with_the_old_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        for (name, c) in [("old", "A"), ("new", "E")] {
+            std::fs::write(path(name), format!("{}=", c.repeat(43))).unwrap();
+        }
+        let key = BackupKey::from_master_key_file(&path("old")).unwrap();
+        let mut encrypted = Vec::new();
+        encrypt_stream(&key, &b"dump"[..], &mut encrypted)
+            .await
+            .unwrap();
+        std::fs::write(path("b.rwbk"), encrypted).unwrap();
+
+        let mut config = Config {
+            master_key_file: Some(path("new")),
+            ..Config::default()
+        };
+        let input = path("b.rwbk");
+        let error = decrypt_file(&config, &input, &path("1"), None)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("--key-file"), "{error}");
+        assert!(!path("1").exists() && !path("1.partial").exists());
+        decrypt_file(&config, &input, &path("2"), Some(&path("old")))
+            .await
+            .unwrap();
+        config.secondary_master_key_file = Some(path("old"));
+        decrypt_file(&config, &input, &path("3"), None)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(path("2")).unwrap(), b"dump");
+        assert_eq!(std::fs::read(path("3")).unwrap(), b"dump");
+    }
+
+    #[tokio::test]
+    async fn a_role_under_row_security_cannot_back_up() {
+        use rustwa_storage::test_support::{APP_ROLE, TestDb, test_database_url};
+        let db = TestDb::new().await;
+        db.app_pool().await.close().await; // creates the role
+        let url = test_database_url();
+        // The test role cannot log in, so switch to it on connect.
+        let separator = if url.contains('?') { '&' } else { '?' };
+        let error = check_role(&format!("{url}{separator}options=-c%20role%3D{APP_ROLE}"))
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("rustwa_backup"), "{error}");
+        check_role(&url).await.unwrap();
+        db.cleanup().await;
     }
 
     #[test]

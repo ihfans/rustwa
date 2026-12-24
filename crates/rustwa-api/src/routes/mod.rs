@@ -18,6 +18,13 @@ use crate::{ApiError, AppState};
 
 /// Every API route with its access rule.
 pub fn all(state: &AppState) -> ApiRoutes {
+    public(state)
+        .merge(system::metrics_routes(state))
+        .merge(admin::routes(state))
+}
+
+/// What stays on the public listener when the instance has a separate admin listener.
+pub fn public(state: &AppState) -> ApiRoutes {
     system::routes(state)
         .merge(setup::routes(state))
         .merge(auth::routes(state))
@@ -27,7 +34,6 @@ pub fn all(state: &AppState) -> ApiRoutes {
         .merge(invitations::routes(state))
         .merge(api_keys::routes(state))
         .merge(audit::routes(state))
-        .merge(admin::routes(state))
 }
 
 /// 404 berformat standar.

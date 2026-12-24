@@ -40,6 +40,26 @@ docker buildx build -f deploy/docker/Dockerfile --platform linux/amd64,linux/arm
 rustwa-server user reset-mfa --email person@example.com
 ```
 
+## Separate admin listener
+
+By default one port serves everything. To keep the Super Admin panel off the public network, give it its own listener:
+
+```sh
+RUSTWA_PUBLIC_URL=https://wa.example.com
+RUSTWA_ADMIN_BIND=127.0.0.1:8081
+RUSTWA_ADMIN_URL=https://admin.wa.example.com
+```
+
+- `/admin/v1/*` and `/metrics` are then served only on `RUSTWA_ADMIN_BIND`. The public listener answers 404 for them. The admin listener serves the complete dashboard and API, so people can sign in there.
+- Let only a VPN, a zero-trust proxy or an allowlisted network reach the admin address, and point Prometheus at it.
+- `RUSTWA_ADMIN_URL` is the address in the browser. It must be the host of `RUSTWA_PUBLIC_URL`, on any port, or a subdomain of it, because passkeys are bound to that host name. Leave it unset when a private proxy serves the admin listener at the public address itself. An SSH tunnel to `http://localhost:8081` works only when `RUSTWA_PUBLIC_URL` is on `localhost` too.
+- The server refuses to start when passkeys could never work at these addresses.
+- If the admin address has its own proxy, add that proxy to `RUSTWA_TRUSTED_PROXIES`.
+- With `RUSTWA_MODE=worker` the admin listener carries only `/metrics` and the health endpoints.
+- In Compose, set the variables for the `rustwa` service in an override file, bind to `0.0.0.0:8081`, and publish the port on a private address only, for example `127.0.0.1:8081:8081`.
+
+The server closes a connection when request headers take longer than 75 seconds, when it stays idle for that long, or when the client takes nothing of a response for that long. It does not limit the number of connections, so put a reverse proxy in front of a listener that is open to the internet. Reverse proxies that keep idle connections for a shorter time, such as nginx with its default of 60 seconds, need no change.
+
 ## Email
 
 RustWa sends invitations, password reset links and security notices (new sign-in, password or second factor changed) when a mail server is configured:
