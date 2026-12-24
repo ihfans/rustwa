@@ -7,7 +7,8 @@ import { makeMe, ok } from "./session";
 
 describe("dashboard layout", () => {
   it("exposes landmarks and all sidebar menu items", async () => {
-    await renderAt("/", { me: makeMe() });
+    const permissions = ["session.read", "webhook.manage", "api_key.manage", "audit.read"];
+    await renderAt("/", { me: makeMe({ permissions }) });
     await screen.findByRole("heading", { name: "Home" });
     expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
@@ -37,8 +38,8 @@ describe("dashboard layout", () => {
   });
 
   it("shows a coming-soon placeholder for unbuilt modules", async () => {
-    await renderAt("/webhooks", { me: makeMe() });
-    expect(await screen.findByRole("heading", { name: "Webhooks" })).toBeInTheDocument();
+    await renderAt("/templates", { me: makeMe() });
+    expect(await screen.findByRole("heading", { name: "Templates" })).toBeInTheDocument();
     expect(screen.getByText("Coming soon")).toBeInTheDocument();
   });
 

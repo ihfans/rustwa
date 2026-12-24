@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { encode } from "uqr";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DateTime } from "@/components/date-time";
 import { ErrorDetails } from "@/components/error-details";
+import { QrCode } from "@/components/qr-code";
 import { RecoveryCodesDialog } from "@/components/recovery-codes-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -294,29 +294,6 @@ function AddPasskeyDialog({
         </DialogActions>
       </form>
     </Dialog>
-  );
-}
-
-/** Dark modules on white in both themes, because cameras expect that. */
-function QrCode({ text, label }: { text: string; label: string }) {
-  const { size, path } = useMemo(() => {
-    const qr = encode(text, { border: 2 });
-    const cells = qr.data.flatMap((row, y) =>
-      row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : "")),
-    );
-    return { size: qr.size, path: cells.join("") };
-  }, [text]);
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${size} ${size}`}
-      shapeRendering="crispEdges"
-      className="mx-auto size-48 rounded-md"
-    >
-      <rect width={size} height={size} fill="#fff" />
-      <path d={path} fill="#000" />
-    </svg>
   );
 }
 

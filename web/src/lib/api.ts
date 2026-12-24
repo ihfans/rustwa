@@ -17,6 +17,7 @@
  */
 import { currentLanguage } from "@/i18n";
 import { csrfToken, dropCsrfToken } from "./cookies";
+import { isAway } from "./presence";
 import { refreshMarker, refreshOnce } from "./refresh";
 
 export type ApiMeta = Record<string, unknown>;
@@ -131,6 +132,7 @@ async function sendRequest<T>(
     Accept: "application/json",
     "Accept-Language": currentLanguage(),
     ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+    ...(isAway() ? { "X-RustWa-Background": "1" } : {}),
     ...options.headers,
   };
   const init: RequestInit = {

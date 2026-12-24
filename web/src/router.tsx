@@ -26,10 +26,14 @@ import { InvitePage } from "@/pages/invite";
 import { LoginPage } from "@/pages/login";
 import { NotFoundPage } from "@/pages/not-found";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/password-reset";
+import { SessionDetailPage } from "@/pages/session-detail";
+import { SessionsPage } from "@/pages/sessions";
 import { SettingsPage } from "@/pages/settings";
 import { SetupPage } from "@/pages/setup";
 import { StatusPage } from "@/pages/status";
 import { UsersPage } from "@/pages/users";
+import { WebhookDetailPage } from "@/pages/webhook-detail";
+import { WebhooksPage } from "@/pages/webhooks";
 
 /**
  * Code-based TanStack Router tree (chosen over file-based routing to avoid a
@@ -75,15 +79,7 @@ const homeRoute = createRoute({
   component: HomePage,
 });
 
-type NavKey =
-  | "sessions"
-  | "contacts"
-  | "campaigns"
-  | "templates"
-  | "history"
-  | "autoReply"
-  | "webhooks"
-  | "usage";
+type NavKey = "contacts" | "campaigns" | "templates" | "history" | "autoReply" | "usage";
 
 /** Placeholder for modules built in later phases; title comes from route staticData. */
 function ModuleComingSoon() {
@@ -105,14 +101,16 @@ const page = <TPath extends string>(path: TPath, component: () => ReactNode) =>
 
 const dashboardChildren = [
   homeRoute,
-  moduleRoute("sessions", "sessions"),
   moduleRoute("contacts", "contacts"),
   moduleRoute("campaigns", "campaigns"),
   moduleRoute("templates", "templates"),
   moduleRoute("history", "history"),
   moduleRoute("auto-reply", "autoReply"),
-  moduleRoute("webhooks", "webhooks"),
   moduleRoute("usage", "usage"),
+  page("sessions", SessionsPage),
+  page("sessions/$sessionId", SessionDetailPage),
+  page("webhooks", WebhooksPage),
+  page("webhooks/$webhookId", WebhookDetailPage),
   page("api-keys", ApiKeysPage),
   page("users", UsersPage),
   page("audit", AuditPage),

@@ -1,8 +1,9 @@
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Alert } from "@/components/ui/alert";
 import { ApiError, CLIENT_ERROR_CODES } from "@/lib/api";
 
-export function errorMessage(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
+export function errorMessage(error: unknown, t: TFunction): string {
   if (error instanceof ApiError) {
     if (error.code === CLIENT_ERROR_CODES.network) return t("errors.network");
     if (error.code === CLIENT_ERROR_CODES.invalidResponse) return t("errors.invalidResponse");
@@ -17,6 +18,11 @@ export function errorMessage(error: unknown, t: ReturnType<typeof useTranslation
       if (reason === "last_passkey") return t("errors.lastPasskey");
       if (reason === "own_second_factor_missing") return t("errors.ownSecondFactorMissing");
       if (reason === "verification_running") return t("errors.verificationRunning");
+      if (reason === "webhook_disabled") return t("errors.webhookDisabled");
+      if (reason === "delivery_pending") return t("errors.deliveryPending");
+      if (reason === "not_subscribed") return t("errors.notSubscribed");
+      if (reason === "session_in_use") return t("errors.sessionInUse");
+      if (reason === "already_paired") return t("errors.alreadyPaired");
       if (reason === "own_address_not_included") return t("errors.ownAddressNotIncluded");
     }
     // Backend messages are already localised via Accept-Language.

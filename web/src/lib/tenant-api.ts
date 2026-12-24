@@ -85,6 +85,15 @@ export const tenantKeys = {
   apiKeys: (tenantId: string) => ["tenant", tenantId, "api-keys"] as const,
   audit: (tenantId: string) => ["tenant", tenantId, "audit"] as const,
   security: (tenantId: string) => ["tenant", tenantId, "security"] as const,
+  providers: (tenantId: string) => ["tenant", tenantId, "providers"] as const,
+  sessions: (tenantId: string) => ["tenant", tenantId, "sessions"] as const,
+  sessionList: (tenantId: string) => ["tenant", tenantId, "sessions", "list"] as const,
+  session: (tenantId: string, id: string) => ["tenant", tenantId, "sessions", id] as const,
+  message: (tenantId: string, id: string) => ["tenant", tenantId, "messages", id] as const,
+  webhooks: (tenantId: string) => ["tenant", tenantId, "webhooks"] as const,
+  webhookList: (tenantId: string) => ["tenant", tenantId, "webhooks", "list"] as const,
+  webhookEventTypes: (tenantId: string) => ["tenant", tenantId, "webhook-event-types"] as const,
+  webhook: (tenantId: string, id: string) => ["tenant", tenantId, "webhooks", id] as const,
 };
 
 export function fetchMembers(cursor: string | null, signal?: AbortSignal): Promise<Page<Member>> {

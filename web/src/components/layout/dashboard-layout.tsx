@@ -28,13 +28,17 @@ export function DashboardLayout() {
   const can = useCan();
   const items: NavItem[] = [
     { to: "/", label: t("nav.home"), icon: House, exact: true },
-    { to: "/sessions", label: t("nav.sessions"), icon: Smartphone },
+    ...(can("session.read")
+      ? [{ to: "/sessions", label: t("nav.sessions"), icon: Smartphone } as const]
+      : []),
     { to: "/contacts", label: t("nav.contacts"), icon: ContactRound },
     { to: "/campaigns", label: t("nav.campaigns"), icon: Megaphone },
     { to: "/templates", label: t("nav.templates"), icon: FileText },
     { to: "/history", label: t("nav.history"), icon: History },
     { to: "/auto-reply", label: t("nav.autoReply"), icon: Bot },
-    { to: "/webhooks", label: t("nav.webhooks"), icon: Webhook },
+    ...(can("webhook.manage")
+      ? [{ to: "/webhooks", label: t("nav.webhooks"), icon: Webhook } as const]
+      : []),
     ...(can("api_key.manage")
       ? [{ to: "/api-keys", label: t("nav.apiKeys"), icon: KeyRound } as const]
       : []),

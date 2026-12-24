@@ -17,6 +17,13 @@ export const quotaLabel = (t: TFunction, key: string) =>
 export const permissionLabel = (t: TFunction, permission: string) =>
   known(t, "permissions", permission);
 
+export const sessionStatusLabel = (t: TFunction, status: string) =>
+  known(t, "waSessions.statuses", status);
+export const providerLabel = (t: TFunction, provider: string) =>
+  known(t, "waSessions.providers", provider);
+/** Error codes that sessions, messages and webhook deliveries report about themselves. */
+export const reportedErrorLabel = (t: TFunction, code: string) => known(t, "reportedErrors", code);
+
 /** Explanation for a WEAK_PASSWORD error; null for every other error. */
 export function weakPasswordMessage(t: TFunction, error: unknown): string | null {
   if (!(error instanceof ApiError) || error.code !== "WEAK_PASSWORD") return null;

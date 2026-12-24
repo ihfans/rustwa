@@ -3,6 +3,7 @@ import { mockFetch } from "@/test/fetch";
 import { fail, ok, sentHeader, setCsrfCookie } from "@/test/session";
 import { type ApiError, apiRequest, onSessionLost } from "./api";
 import { csrfToken } from "./cookies";
+import { noteInteraction } from "./presence";
 import { markSessionRenewed } from "./refresh";
 
 const count = (fetchMock: ReturnType<typeof mockFetch>, url: string) =>
@@ -28,6 +29,24 @@ describe("CSRF header", () => {
     }
     const sent = fetchMock.mock.calls.map(([, init]) => sentHeader(init, "X-CSRF-Token"));
     expect(sent).toEqual([undefined, "token+1", "token+1", "token+1"]);
+  });
+});
+
+describe("background requests", () => {
+  it("are marked once nobody has used the page for a minute", async () => {
+    const fetchMock = mockFetch({ "GET /v1/x": () => ok(null) });
+    const now = vi.spyOn(Date, "now");
+    const start = Date.now();
+    noteInteraction();
+    await apiRequest("/v1/x");
+    now.mockReturnValue(start + 120_000);
+    await apiRequest("/v1/x");
+    window.dispatchEvent(new Event("keydown"));
+    await apiRequest("/v1/x");
+    const sent = fetchMock.mock.calls.map(([, init]) => sentHeader(init, "X-RustWa-Background"));
+    expect(sent).toEqual([undefined, "1", undefined]);
+    now.mockRestore();
+    noteInteraction();
   });
 });
 

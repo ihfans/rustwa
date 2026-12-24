@@ -19,12 +19,16 @@ export async function fetchPage<T>(path: string, signal?: AbortSignal): Promise<
 export function usePagedQuery<T>(
   queryKey: readonly unknown[],
   load: (cursor: string | null, signal: AbortSignal) => Promise<Page<T>>,
+  /** Milliseconds until the loaded pages are fetched again; false for never. */
+  refreshEvery?: (items: T[], error: unknown) => number | false,
 ) {
   return useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam, signal }) => load(pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: ({ state }) =>
+      refreshEvery?.(state.data?.pages.flatMap((page) => page.items) ?? [], state.error) ?? false,
   });
 }
 export type PagedQuery<T> = ReturnType<typeof usePagedQuery<T>>;
