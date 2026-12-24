@@ -33,6 +33,27 @@ impl TenantContext {
     pub fn tenant_id(&self) -> Uuid {
         self.tenant_id
     }
+
+    /// Tenant of a WhatsApp session, for the worker that holds its lease. `None` when the lease
+    /// is not (or no longer) the one described.
+    pub async fn for_session_lease(
+        tx: &mut PlatformTx,
+        session_id: Uuid,
+        owner: &str,
+        epoch: i64,
+    ) -> Result<Option<Self>, Error> {
+        let tenant_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT tenant_id FROM sessions
+             WHERE id = $1 AND lease_owner = $2 AND lease_epoch = $3 AND deleted_at IS NULL",
+        )
+        .bind(session_id)
+        .bind(owner)
+        .bind(epoch)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_err)?;
+        Ok(tenant_id.map(Self::trusted))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

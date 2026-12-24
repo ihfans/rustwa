@@ -581,7 +581,8 @@
     "unchanged": "This is already the current setting. Choose something else.",
     "keys": {
       "max_users": "Users",
-      "max_api_keys": "API keys"
+      "max_api_keys": "API keys",
+      "max_sessions": "WhatsApp sessions"
     },
     "unknown": "This server does not know this quota. Reload the page."
   },

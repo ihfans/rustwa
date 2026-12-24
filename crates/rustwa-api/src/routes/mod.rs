@@ -7,6 +7,7 @@ pub mod auth;
 pub mod invitations;
 pub mod mfa;
 pub mod security;
+pub mod sessions;
 pub mod setup;
 pub mod system;
 pub mod users;
@@ -33,6 +34,7 @@ pub fn public(state: &AppState) -> ApiRoutes {
         .merge(users::routes(state))
         .merge(invitations::routes(state))
         .merge(api_keys::routes(state))
+        .merge(sessions::routes(state))
         .merge(audit::routes(state))
 }
 

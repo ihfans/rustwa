@@ -11,6 +11,7 @@ use rustwa_api::{AppState, BuildInfo, middleware::setup_guard};
 use rustwa_config::Config;
 use rustwa_core::ErrorCode;
 use rustwa_i18n::Locale;
+use rustwa_provider::{ProviderRegistry, StaticSwitch};
 use rustwa_storage::setup::{self, EnsureOutcome};
 use rustwa_storage::test_support::TestDb;
 use serde_json::Value;
@@ -27,6 +28,7 @@ fn state(db: &TestDb, config: Config) -> AppState {
             build_date: None,
         },
         None,
+        Arc::new(ProviderRegistry::new(Arc::new(StaticSwitch::default()))),
     )
 }
 

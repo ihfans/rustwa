@@ -9,6 +9,7 @@ use metrics_exporter_prometheus::PrometheusHandle;
 use rustwa_auth::AuthService;
 use rustwa_config::Config;
 use rustwa_crypto::KeyManagementProvider;
+use rustwa_provider::ProviderRegistry;
 use rustwa_storage::PgPool;
 use tokio::sync::Mutex;
 
@@ -33,6 +34,8 @@ struct Inner {
     started_at: Instant,
     setup_completed: AtomicBool,
     auth: AuthService,
+    kms: Option<Arc<dyn KeyManagementProvider>>,
+    providers: Arc<ProviderRegistry>,
     trusted_proxies: Vec<IpNet>,
     audit_verification: Mutex<()>,
 }
@@ -44,6 +47,7 @@ impl AppState {
         metrics: Option<PrometheusHandle>,
         build: BuildInfo,
         kms: Option<Arc<dyn KeyManagementProvider>>,
+        providers: Arc<ProviderRegistry>,
     ) -> Self {
         let auth = AuthService::new(pool.clone())
             .with_passkeys(
@@ -51,11 +55,13 @@ impl AppState {
                 config.admin_url().as_ref(),
                 !config.is_production(),
             )
-            .with_kms(kms)
+            .with_kms(kms.clone())
             .with_site(config.site_url(), config.mail_enabled());
         Self {
             inner: Arc::new(Inner {
                 auth,
+                kms,
+                providers,
                 trusted_proxies: config.trusted_proxies(),
                 pool,
                 config,
@@ -74,6 +80,17 @@ impl AppState {
 
     pub fn auth(&self) -> &AuthService {
         &self.inner.auth
+    }
+
+    /// `None` when the instance has no master key.
+    pub fn kms(&self) -> Option<&dyn KeyManagementProvider> {
+        self.inner.kms.as_deref()
+    }
+
+    /// Providers of this instance. The API asks for capabilities only; connections belong to
+    /// the worker.
+    pub fn providers(&self) -> &ProviderRegistry {
+        &self.inner.providers
     }
 
     pub fn trusted_proxies(&self) -> &[IpNet] {

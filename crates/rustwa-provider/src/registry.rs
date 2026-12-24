@@ -76,6 +76,16 @@ impl ProviderRegistry {
         Ok(self.get(provider)?.capabilities())
     }
 
+    /// Whether the provider is installed and switched on for `session`.
+    pub async fn check_enabled(
+        &self,
+        provider: ProviderType,
+        session: SessionRef,
+    ) -> Result<(), ProviderError> {
+        self.get(provider)?;
+        check_switch(&*self.switch, provider, session, self.timeouts.switch).await
+    }
+
     /// Open a connection. Dropping the result closes it.
     pub async fn connect(
         &self,

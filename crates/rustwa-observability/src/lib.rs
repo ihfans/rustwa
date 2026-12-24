@@ -106,6 +106,8 @@ pub mod names {
     pub const JOBS_DEAD_TOTAL: &str = "rustwa_jobs_dead_total";
     pub const JOB_DURATION_SECONDS: &str = "rustwa_job_duration_seconds";
     pub const JOBS_QUEUE_DEPTH: &str = "rustwa_jobs_queue_depth";
+    pub const SESSIONS_HELD: &str = "rustwa_sessions_held";
+    pub const SESSION_ATTEMPTS_ENDED_TOTAL: &str = "rustwa_session_attempts_ended_total";
     pub const WORKER_BUSY: &str = "rustwa_worker_busy";
     pub const DB_POOL_CONNECTIONS: &str = "rustwa_db_pool_connections";
     pub const DB_POOL_IDLE: &str = "rustwa_db_pool_idle";
@@ -132,6 +134,14 @@ fn describe_metrics() {
     describe_gauge!(
         names::JOBS_QUEUE_DEPTH,
         "Pending jobs per queue and priority"
+    );
+    describe_gauge!(
+        names::SESSIONS_HELD,
+        "WhatsApp sessions this worker holds the lease of"
+    );
+    describe_counter!(
+        names::SESSION_ATTEMPTS_ENDED_TOTAL,
+        "Ended session connections by cause"
     );
     describe_gauge!(names::WORKER_BUSY, "Jobs currently running in this worker");
     describe_gauge!(names::DB_POOL_CONNECTIONS, "Open database connections");

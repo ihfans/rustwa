@@ -110,6 +110,8 @@ pub enum PlatformAccess<'a> {
     PasswordReset,
     /// Reading the recipient and contents of an email that is about to be sent.
     MailDelivery,
+    /// Finding sessions that need a worker, and taking their lease.
+    SessionLease,
     /// Creating the first administrator and tenant.
     Setup,
     /// A handler acting for a user whose platform role was confirmed by the database.
@@ -131,6 +133,7 @@ impl PlatformAccess<'_> {
             PlatformAccess::InvitationLink => "invitation_link",
             PlatformAccess::PasswordReset => "password_reset",
             PlatformAccess::MailDelivery => "mail_delivery",
+            PlatformAccess::SessionLease => "session_lease",
             PlatformAccess::Setup => "setup",
             PlatformAccess::PlatformRole(_) => "platform_role",
             PlatformAccess::Maintenance => "maintenance",

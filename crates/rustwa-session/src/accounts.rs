@@ -158,6 +158,37 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<ProviderAccount, Error> 
     row.ok_or(ErrorCode::NotFound)?.try_into()
 }
 
+/// The account that sessions of a provider without account credentials share, created when
+/// needed. Two requests at once may create two; both work.
+pub async fn shared(
+    tx: &mut TenantTx,
+    kms: &dyn KeyManagementProvider,
+    provider_type: ProviderType,
+) -> Result<ProviderAccount, Error> {
+    let tenant_id = tx.tenant_id();
+    let existing: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM provider_accounts
+         WHERE tenant_id = $1 AND provider_type = $2 AND external_account_id IS NULL
+           AND encrypted_credentials IS NULL AND status = 'active' AND deleted_at IS NULL
+         ORDER BY id LIMIT 1",
+    )
+    .bind(tenant_id)
+    .bind(provider_type.as_str())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_err)?;
+    if let Some(id) = existing {
+        return get(tx, id).await;
+    }
+    let new = NewAccount {
+        provider_type,
+        external_account_id: None,
+        metadata: serde_json::json!({}),
+        credentials: None,
+    };
+    create(tx, kms, &new).await
+}
+
 /// Newest first, starting after `cursor`.
 pub async fn list(
     tx: &mut TenantTx,

@@ -15,15 +15,18 @@ pub enum Quota {
     MaxUsers,
     /// API keys that are neither revoked nor expired.
     MaxApiKeys,
+    /// WhatsApp sessions, connected or not.
+    MaxSessions,
 }
 
 impl Quota {
-    pub const ALL: &'static [Quota] = &[Quota::MaxUsers, Quota::MaxApiKeys];
+    pub const ALL: &'static [Quota] = &[Quota::MaxUsers, Quota::MaxApiKeys, Quota::MaxSessions];
 
     pub const fn key(self) -> &'static str {
         match self {
             Quota::MaxUsers => "max_users",
             Quota::MaxApiKeys => "max_api_keys",
+            Quota::MaxSessions => "max_sessions",
         }
     }
 
@@ -40,6 +43,9 @@ async fn used(conn: &mut PgConnection, tenant_id: Uuid, quota: Quota) -> Result<
             "SELECT count(*) FROM api_keys
              WHERE tenant_id = $1 AND revoked_at IS NULL
                AND (expires_at IS NULL OR expires_at > now())"
+        }
+        Quota::MaxSessions => {
+            "SELECT count(*) FROM sessions WHERE tenant_id = $1 AND deleted_at IS NULL"
         }
     };
     sqlx::query_scalar(sql)

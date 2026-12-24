@@ -75,6 +75,10 @@ fn seed_sql(table: &str) -> &'static str {
              SELECT $3, $1, id, provider_type, 's' FROM provider_accounts
              WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
         }
+        "events" => {
+            "INSERT INTO events (id, tenant_id, event_type)
+             SELECT $3, $1, 'session.created' WHERE $2::uuid IS NOT NULL"
+        }
         other => panic!(
             "table {other} has tenant_id but no seed row here; add one so its isolation is tested"
         ),
@@ -300,7 +304,8 @@ async fn a_tenant_cannot_read_or_write_another() {
         .unwrap();
         let mut tx = tenant_tx(&w.app, &ctx).await.unwrap();
         let err = sqlx::query(AssertSqlSafe(format!(
-            "INSERT INTO {table} SELECT * FROM jsonb_populate_record(NULL::{table}, $1)"
+            "INSERT INTO {table} OVERRIDING SYSTEM VALUE
+             SELECT * FROM jsonb_populate_record(NULL::{table}, $1)"
         )))
         .bind(row)
         .execute(&mut *tx)

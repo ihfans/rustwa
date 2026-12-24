@@ -17,4 +17,6 @@ pub use queue::{
     EnqueueOutcome, FailOutcome, Job, JobQueue, JobStatus, JobsError, NOTIFY_CHANNEL, NewJob,
     Priority, QueueDepth,
 };
-pub use worker::{HandlerRegistry, JobContext, JobError, JobHandler, Worker, WorkerConfig};
+pub use worker::{
+    HandlerRegistry, JobContext, JobError, JobHandler, Worker, WorkerConfig, default_worker_id,
+};

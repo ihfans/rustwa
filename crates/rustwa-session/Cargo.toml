@@ -13,15 +13,22 @@ workspace = true
 [dependencies]
 rustwa-core.workspace = true
 rustwa-crypto.workspace = true
+rustwa-events.workspace = true
+rustwa-jobs.workspace = true
+rustwa-observability.workspace = true
 rustwa-provider.workspace = true
 rustwa-storage.workspace = true
 rustwa-tenancy.workspace = true
+futures-util.workspace = true
+metrics.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
 rustwa-storage = { workspace = true, features = ["test-support"] }
 base64.workspace = true
-tokio.workspace = true

@@ -17,6 +17,8 @@ use rustwa_auth::PasswordHasher;
 use rustwa_config::Config;
 use rustwa_core::{IdPrefix, PrefixedId, new_uuid};
 use rustwa_crypto::{FileKms, KeyManagementProvider, MasterKey};
+use rustwa_provider::sandbox::{PairingScript, SandboxConfig, SandboxProvider};
+use rustwa_provider::{ProviderRegistry, StaticSwitch};
 use rustwa_storage::PgPool;
 use rustwa_storage::test_support::TestDb;
 use serde_json::{Value, json};
@@ -38,6 +40,9 @@ pub struct Fixture {
     pub db: TestDb,
     pub state: AppState,
     pub app: Router,
+    pub providers: Arc<ProviderRegistry>,
+    /// The simulated phone waits for the test.
+    pub sandbox: Arc<SandboxProvider>,
 }
 
 pub struct Reply {
@@ -81,15 +86,30 @@ impl Fixture {
 
     pub async fn with_config(config: Config) -> Self {
         let db = TestDb::new().await;
+        let sandbox = Arc::new(SandboxProvider::new(SandboxConfig {
+            pairing: PairingScript::Manual,
+            connect_delay: std::time::Duration::from_millis(10),
+            ..SandboxConfig::default()
+        }));
+        let mut providers = ProviderRegistry::new(Arc::new(StaticSwitch::default()));
+        providers.register(sandbox.clone());
+        let providers = Arc::new(providers);
         let state = AppState::new(
             db.app_pool().await,
             Arc::new(config),
             None,
             BuildInfo::default(),
             Some(kms()),
+            providers.clone(),
         );
         let app = rustwa_api::router(state.clone());
-        Self { db, state, app }
+        Self {
+            db,
+            state,
+            app,
+            providers,
+            sandbox,
+        }
     }
 
     pub async fn finish_setup(&self) {

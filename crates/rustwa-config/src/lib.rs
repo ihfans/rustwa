@@ -106,6 +106,10 @@ pub struct Config {
     pub worker_concurrency: usize,
     /// Daftar antrian yang diproses worker, dipisah koma.
     pub worker_queues: String,
+    /// WhatsApp sessions one worker process keeps connected at most.
+    pub worker_max_sessions: usize,
+    /// Offer the simulated provider. Unset = everywhere but in production.
+    pub provider_sandbox_enabled: Option<bool>,
 
     /// Direktori data lokal (satu-satunya lokasi tulis selain /tmp di container read-only).
     pub data_dir: PathBuf,
@@ -164,6 +168,8 @@ impl Default for Config {
             docs_enabled: true,
             worker_concurrency: 8,
             worker_queues: "default".into(),
+            worker_max_sessions: 500,
+            provider_sandbox_enabled: None,
             data_dir: PathBuf::from("./data"),
             storage_backend: StorageBackend::Local,
             storage_bucket: None,
@@ -328,6 +334,9 @@ impl Config {
         }
         if !(1..=1024).contains(&self.worker_concurrency) {
             problems.push("RUSTWA_WORKER_CONCURRENCY must be between 1 and 1024".into());
+        }
+        if !(1..=100_000).contains(&self.worker_max_sessions) {
+            problems.push("RUSTWA_WORKER_MAX_SESSIONS must be between 1 and 100000".into());
         }
         let queues = self.worker_queues();
         if queues.is_empty() {
@@ -619,6 +628,11 @@ impl Config {
     pub fn audit_checkpoint_interval(&self) -> Option<Duration> {
         (self.audit_checkpoint_interval_secs > 0)
             .then(|| Duration::from_secs(self.audit_checkpoint_interval_secs))
+    }
+
+    pub fn sandbox_enabled(&self) -> bool {
+        self.provider_sandbox_enabled
+            .unwrap_or(!self.is_production())
     }
 
     pub fn is_production(&self) -> bool {

@@ -5,12 +5,20 @@
 //! and read by separate functions, encrypted with the data key of the tenant and bound to tenant,
 //! table, column, and row.
 //!
+//! The functions in [`sessions`] record what is wanted; the [`Supervisor`] of a worker process makes
+//! it happen. The two only meet in the database, so they may run on different hosts.
+//!
 //! Creating, deleting, and replacing credentials are sensitive actions: the caller, who knows the
 //! actor, writes the audit entry in the same transaction.
 
 pub mod accounts;
+mod leases;
 mod secret;
 pub mod sessions;
+mod supervisor;
+
+pub use leases::RetryPolicy;
+pub use supervisor::{Supervisor, SupervisorConfig};
 
 use rustwa_core::{Error, ErrorCode};
 

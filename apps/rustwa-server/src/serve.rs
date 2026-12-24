@@ -11,6 +11,9 @@ use rustwa_config::Config;
 use rustwa_core::ErrorCode;
 use rustwa_jobs::{HandlerRegistry, JobContext, JobQueue, Worker, WorkerConfig};
 use rustwa_notifications::Mailer;
+use rustwa_provider::sandbox::SandboxProvider;
+use rustwa_provider::{ProviderRegistry, StaticSwitch};
+use rustwa_session::{Supervisor, SupervisorConfig};
 use rustwa_storage::setup::{self, EnsureOutcome};
 use rustwa_storage::{DatabaseRole, PgPool, PoolSettings};
 use tokio::task::JoinSet;
@@ -151,6 +154,15 @@ fn job_registry(auth: AuthService, mailer: Option<Mailer>) -> HandlerRegistry {
         })
 }
 
+/// Providers of this instance.
+fn provider_registry(config: &Config) -> ProviderRegistry {
+    let mut registry = ProviderRegistry::new(Arc::new(StaticSwitch::default()));
+    if config.sandbox_enabled() {
+        registry.register(Arc::new(SandboxProvider::default()));
+    }
+    registry
+}
+
 /// Tenants are kept apart by row-level security, which PostgreSQL skips for superusers and
 /// `BYPASSRLS` roles. Refuse such a role in production, warn in development.
 fn check_database_role(role: &DatabaseRole, production: bool) -> Result<()> {
@@ -270,13 +282,23 @@ pub async fn run(config: Config) -> Result<()> {
     let config = Arc::new(config);
     let master_keys = MasterKeys::load(&config)?;
     if master_keys.is_none() {
-        warn!("RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled");
+        warn!(
+            "RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled and sessions cannot be connected"
+        );
     }
     if schema_ready {
         keys::check_readable(&pool, master_keys.as_ref(), config.allow_unreadable_keys).await?;
     }
     let kms = master_keys.as_ref().map(|k| k.kms.clone());
-    let state = AppState::new(pool.clone(), config.clone(), metrics.clone(), build, kms);
+    let providers = Arc::new(provider_registry(&config));
+    let state = AppState::new(
+        pool.clone(),
+        config.clone(),
+        metrics.clone(),
+        build,
+        kms.clone(),
+        providers.clone(),
+    );
     if config.mode.runs_api() && !state.auth().passkeys_available() {
         warn!(
             "passkeys are unavailable at {}; /admin needs one. Set RUSTWA_PUBLIC_URL to an https:// address with a host name",
@@ -380,6 +402,16 @@ pub async fn run(config: Config) -> Result<()> {
             worker.run(stop).await.context("job worker error")?;
             Ok("worker")
         });
+        if let Some(kms) = kms {
+            let mut session_config = SupervisorConfig::new(config.worker_max_sessions);
+            session_config.shutdown_grace = config.shutdown_grace();
+            let supervisor = Supervisor::new(pool.clone(), kms, providers, session_config);
+            let stop = shutdown.clone();
+            tasks.spawn(async move {
+                supervisor.run(stop).await;
+                Ok("session supervisor")
+            });
+        }
         if let Some((keys, interval)) = master_keys.zip(config.audit_checkpoint_interval()) {
             tokio::spawn(audit_cmd::run_schedule(
                 pool.clone(),

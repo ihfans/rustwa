@@ -54,7 +54,7 @@ pub enum PairingKind {
 }
 
 /// Data that links a phone. Whoever sees it can take over the session: show it only to the person
-/// who is connecting, never store or log it.
+/// who is connecting, never log it, and store it only encrypted and for as long as it is valid.
 #[derive(Debug, Clone)]
 pub struct PairingData {
     pub kind: PairingKind,

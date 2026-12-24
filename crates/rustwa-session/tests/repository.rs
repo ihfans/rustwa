@@ -160,25 +160,64 @@ async fn accounts_and_sessions_through_their_life() {
     assert_eq!(account.status, AccountStatus::Disabled);
     assert!(!account.has_credentials);
 
-    // Every state the code knows is accepted by the database.
+    // Every state the code knows is accepted by the database, and every change is an event.
+    use SessionStatus as S;
+    let path = [
+        (S::Initializing, "session.status_changed"),
+        (S::WaitingForPairing, "session.status_changed"),
+        (S::Connecting, "session.status_changed"),
+        (S::Connected, "session.connected"),
+        (S::Degraded, "session.status_changed"),
+        (S::Reconnecting, "session.reconnecting"),
+        (S::Disconnected, "session.disconnected"),
+        (S::AuthenticationRequired, "session.status_changed"),
+        (S::Initializing, "session.status_changed"),
+        (S::Failed, "session.status_changed"),
+        (S::Initializing, "session.status_changed"),
+        (S::Stopping, "session.status_changed"),
+        (S::BannedOrLoggedOut, "session.logged_out"),
+        (S::Stopped, "session.disconnected"),
+    ];
+    for (status, _) in path {
+        assert!(
+            sessions::transition(&mut tx, session.id, status)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !sessions::transition(&mut tx, session.id, status)
+                .await
+                .unwrap()
+        );
+        let now = sessions::get(&mut tx, session.id).await.unwrap();
+        assert_eq!(now.status, status);
+    }
+    let now = sessions::get(&mut tx, session.id).await.unwrap();
+    assert!(now.last_connected_at.is_some() && now.last_disconnected_at.is_some());
+    expect_code(
+        sessions::transition(&mut tx, session.id, S::Connected).await,
+        ErrorCode::Conflict,
+    );
+    let events = rustwa_events::list_for_session(&mut tx, session.id, 0, 100)
+        .await
+        .unwrap();
+    let types: Vec<_> = events.iter().map(|e| e.event_type.as_str()).collect();
+    let expected: Vec<_> = std::iter::once("session.created")
+        .chain(path.iter().map(|(_, event)| *event))
+        .collect();
+    assert_eq!(types, expected);
+    assert_eq!(
+        events[1].payload,
+        serde_json::json!({ "from": "CREATED", "to": "INITIALIZING" })
+    );
+    assert_eq!(SessionStatus::ALL.len(), 13);
     for status in SessionStatus::ALL {
-        sessions::update_status(&mut tx, session.id, *status)
+        sqlx::query("UPDATE sessions SET status = $1")
+            .bind(status.as_str())
+            .execute(&mut *tx)
             .await
             .unwrap();
-        let now = sessions::get(&mut tx, session.id).await.unwrap();
-        assert_eq!(now.status, *status);
-        let position = |s| SessionStatus::ALL.iter().position(|x| *x == s).unwrap();
-        let connected = position(SessionStatus::Connected);
-        assert_eq!(
-            now.last_connected_at.is_some(),
-            position(*status) >= connected
-        );
-        assert_eq!(
-            now.last_disconnected_at.is_some(),
-            position(*status) > connected
-        );
     }
-    assert_eq!(SessionStatus::ALL.len(), 13);
 
     expect_code(
         accounts::delete(&mut tx, account.id).await,
@@ -327,7 +366,7 @@ async fn tenants_are_isolated() {
         not_found,
     );
     expect_code(
-        sessions::update_status(&mut tx, session_b.id, SessionStatus::Failed).await,
+        sessions::transition(&mut tx, session_b.id, SessionStatus::Failed).await,
         not_found,
     );
     expect_code(accounts::delete(&mut tx, account_b.id).await, not_found);
@@ -338,9 +377,9 @@ async fn tenants_are_isolated() {
     );
 
     // Row-level security alone, without the filters of the repository.
-    for table in ["provider_accounts", "sessions"] {
+    for table in ["provider_accounts", "sessions", "events"] {
         for sql in [
-            format!("UPDATE {table} SET updated_at = now()"),
+            format!("UPDATE {table} SET tenant_id = tenant_id"),
             format!("DELETE FROM {table}"),
         ] {
             let done = sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
@@ -403,6 +442,9 @@ async fn constraints_reject_inconsistent_rows() {
         "status = 'connected'",
         "status = 'UNKNOWN'",
         "lease_owner = 'w1'",
+        "desired_state = 'paused'",
+        "pairing_method = 'code'",
+        "encrypted_pairing = 'x'",
         "phone_number = '0812'",
         "session_reference_key_id = NULL",
         "deleted_at = now()",

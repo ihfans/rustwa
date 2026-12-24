@@ -2609,6 +2609,8 @@ dependencies = [
  "rustwa-i18n",
  "rustwa-notifications",
  "rustwa-observability",
+ "rustwa-provider",
+ "rustwa-session",
  "rustwa-storage",
  "rustwa-tenancy",
  "serde",
@@ -2618,6 +2620,7 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+ "tokio-util",
  "totp-rs",
  "tower",
  "tower-http",
@@ -2707,6 +2710,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustwa-events"
+version = "0.1.0"
+dependencies = [
+ "rustwa-core",
+ "rustwa-tenancy",
+ "serde_json",
+ "sqlx",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "rustwa-i18n"
 version = "0.1.0"
 
@@ -2791,6 +2806,8 @@ dependencies = [
  "rustwa-jobs",
  "rustwa-notifications",
  "rustwa-observability",
+ "rustwa-provider",
+ "rustwa-session",
  "rustwa-storage",
  "rustwa-tenancy",
  "serde_json",
@@ -2809,8 +2826,13 @@ name = "rustwa-session"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "futures-util",
+ "metrics",
  "rustwa-core",
  "rustwa-crypto",
+ "rustwa-events",
+ "rustwa-jobs",
+ "rustwa-observability",
  "rustwa-provider",
  "rustwa-storage",
  "rustwa-tenancy",
@@ -2818,6 +2840,8 @@ dependencies = [
  "sqlx",
  "time",
  "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
 ]
 

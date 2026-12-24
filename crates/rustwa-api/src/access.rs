@@ -48,7 +48,8 @@ pub enum Access {
 }
 
 impl Access {
-    /// Additionally require a recent confirmation of the person's identity.
+    /// Additionally require a recent confirmation of the person's identity. An API key has nobody
+    /// to ask: where keys are accepted at all, the permission granted to the key decides.
     pub const fn with_step_up(self) -> RouteAccess {
         RouteAccess {
             access: self,
@@ -278,7 +279,7 @@ async fn authorize(
     if rule.step_up {
         let confirmed = match &principal {
             Principal::Session(s) => s.has_step_up(),
-            Principal::ApiKey(_) => false,
+            Principal::ApiKey(_) => matches!(rule.access, Access::Tenant(_)),
         };
         if !confirmed {
             return Err(ErrorCode::StepUpRequired.into());

@@ -23,6 +23,7 @@ use tower::ServiceExt;
 fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
     const USERS: &[&str] = &["owner", "admin"];
     const KEYS: &[&str] = &["owner", "admin", "developer"];
+    const SESSION_READ: &[&str] = &["owner", "admin", "developer", "marketer", "agent", "viewer"];
     const READ: &[&str] = &[
         "platform_owner",
         "platform_admin",
@@ -44,6 +45,17 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("POST /v1/api-keys", KEYS),
         ("POST /v1/api-keys/{id}/rotate", KEYS),
         ("DELETE /v1/api-keys/{id}", KEYS),
+        ("GET /v1/sessions", SESSION_READ),
+        ("POST /v1/sessions", KEYS),
+        ("GET /v1/sessions/{id}", SESSION_READ),
+        ("PATCH /v1/sessions/{id}", KEYS),
+        ("DELETE /v1/sessions/{id}", KEYS),
+        ("POST /v1/sessions/{id}/connect", KEYS),
+        ("POST /v1/sessions/{id}/disconnect", KEYS),
+        ("POST /v1/sessions/{id}/restart", KEYS),
+        ("GET /v1/sessions/{id}/status", SESSION_READ),
+        ("GET /v1/sessions/{id}/qr", KEYS),
+        ("POST /v1/sessions/{id}/pairing-code", KEYS),
         ("GET /v1/audit-logs", USERS),
         ("GET /v1/security/settings", USERS),
         ("PATCH /v1/security/settings", USERS),
@@ -81,6 +93,11 @@ fn name(d: &RouteDecl) -> String {
     format!("{} {}", d.method, d.path)
 }
 
+/// Routes that accept an API key with the right permission.
+fn key_routes(route: &str) -> bool {
+    route == "GET /v1/audit-logs" || route.contains(" /v1/sessions")
+}
+
 /// Path with an ID that exists nowhere.
 fn concrete(d: &RouteDecl) -> String {
     let prefix = if d.path.contains("/passkeys/") {
@@ -93,6 +110,8 @@ fn concrete(d: &RouteDecl) -> String {
         IdPrefix::ApiKey
     } else if d.path.contains("/tenants/") {
         IdPrefix::Tenant
+    } else if d.path.starts_with("/v1/sessions/") {
+        IdPrefix::Session
     } else {
         IdPrefix::LoginSession
     };
@@ -156,8 +175,10 @@ async fn role_by_endpoint_matrix() {
             .clone()
             .send(d.method.clone(), &uri, body.clone())
             .await;
-        if route == "GET /v1/audit-logs" {
-            key_reply.ok();
+        if key_routes(&route) {
+            assert_ne!(key_reply.code(), "FORBIDDEN", "{route}: {}", key_reply.body);
+            assert_ne!(key_reply.code(), "STEP_UP_REQUIRED", "{route}");
+            assert!(key_reply.status.as_u16() < 500 && key_reply.status.as_u16() != 401);
         } else {
             key_reply.err(403, "FORBIDDEN");
         }
@@ -197,6 +218,7 @@ async fn sensitive_routes_need_step_up() {
     let expected = [
         "DELETE /v1/auth/passkeys/{id}",
         "DELETE /v1/auth/totp",
+        "DELETE /v1/sessions/{id}",
         "PATCH /admin/v1/tenants/{id}/quotas",
         "PATCH /v1/security/settings",
         "POST /admin/v1/tenants/{id}/reactivate",

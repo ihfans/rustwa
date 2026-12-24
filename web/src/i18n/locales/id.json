@@ -581,7 +581,8 @@
     "unchanged": "Ini sudah menjadi pengaturan saat ini. Pilih yang lain.",
     "keys": {
       "max_users": "Pengguna",
-      "max_api_keys": "API key"
+      "max_api_keys": "API key",
+      "max_sessions": "Sesi WhatsApp"
     },
     "unknown": "Server ini tidak mengenal kuota ini. Muat ulang halaman."
   },
