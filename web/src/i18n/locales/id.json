@@ -56,12 +56,15 @@
     "nav": {
       "overview": "Ringkasan",
       "tenants": "Tenant",
+      "users": "Pengguna",
       "sessions": "Sesi",
       "campaignsAbuse": "Kampanye & Abuse",
       "systemHealth": "Kesehatan Sistem",
       "security": "Keamanan",
       "audit": "Audit"
-    }
+    },
+    "notServedTitle": "Konsol admin tidak tersedia di alamat ini",
+    "notServedDescription": "Konsol admin mungkin dibuka lewat alamat lain. Tanyakan alamatnya kepada pengelola server ini."
   },
   "home": {
     "title": "Beranda",
@@ -168,7 +171,8 @@
     "mailNotConfigured": "Instance ini tidak dapat mengirim email. Minta tautan reset kepada administrator Anda.",
     "alreadyMember": "Orang ini sudah ada di ruang kerja.",
     "alreadyInvited": "Alamat ini sudah punya undangan terbuka. Kirim ulang dari daftar.",
-    "accountExists": "Akun dengan alamat ini sudah ada. Masuk untuk menerima undangan."
+    "accountExists": "Akun dengan alamat ini sudah ada. Masuk untuk menerima undangan.",
+    "verificationRunning": "Pemeriksaan lain sedang berjalan. Tunggu sebentar, lalu coba lagi."
   },
   "notFound": {
     "title": "Halaman tidak ditemukan",
@@ -313,7 +317,8 @@
     "actor": "Pelaku",
     "resource": "Sumber daya",
     "details": "Detail",
-    "show": "Tampilkan"
+    "show": "Tampilkan",
+    "reason": "Alasan"
   },
   "adminTenants": {
     "description": "Semua ruang kerja di instance ini.",
@@ -331,7 +336,13 @@
     "reasonRequired": "Alasan wajib diisi.",
     "reactivate": "Aktifkan kembali",
     "reactivateNamed": "Aktifkan kembali {{name}}",
-    "reactivateDescription": "Tenant dapat langsung memakai layanan kembali."
+    "reactivateDescription": "Tenant dapat langsung memakai layanan kembali.",
+    "slug": "Nama singkat",
+    "back": "Semua tenant",
+    "viewAudit": "Lihat log audit",
+    "detailFailed": "Gagal memuat tenant ini",
+    "reasonTooLong": "Gunakan paling banyak 500 karakter.",
+    "reasonInvalid": "Gunakan satu baris teks biasa."
   },
   "roles": {
     "owner": "Pemilik",
@@ -541,5 +552,108 @@
     "linkDescription": "Instance ini tidak dapat mengirim email, jadi teruskan sendiri tautan ini. Siapa pun yang memilikinya dapat bergabung. Tautan hanya ditampilkan sekali.",
     "link": "Tautan undangan",
     "linkDone": "Sudah saya teruskan"
+  },
+  "quotas": {
+    "title": "Kuota",
+    "plan": "Paket: {{name}}",
+    "description": "Batas khusus menggantikan batas paket hanya untuk tenant ini.",
+    "empty": "Server ini tidak menerapkan kuota apa pun.",
+    "loadFailed": "Gagal memuat kuota",
+    "quota": "Kuota",
+    "used": "Terpakai",
+    "effective": "Batas saat ini",
+    "planLimit": "Batas paket",
+    "override": "Batas khusus",
+    "none": "Tidak ada",
+    "unlimited": "Tanpa batas",
+    "over": "Melebihi batas",
+    "edit": "Ubah",
+    "editNamed": "Ubah batas: {{name}}",
+    "saved": "Batas untuk \"{{name}}\" telah disimpan.",
+    "inUse": "Terpakai saat ini: {{used}}.",
+    "choice": "Batas untuk tenant ini",
+    "usePlan": "Pakai batas paket ({{limit}})",
+    "useNumber": "Tentukan angka",
+    "number": "Batas",
+    "belowUse": "Angka ini di bawah yang terpakai. Tidak ada yang dihapus, tetapi tidak bisa menambah yang baru.",
+    "numberInvalid": "Masukkan bilangan bulat, 0 atau lebih.",
+    "refused": "Server tidak menerima batas ini.",
+    "unchanged": "Ini sudah menjadi pengaturan saat ini. Pilih yang lain.",
+    "keys": {
+      "max_users": "Pengguna",
+      "max_api_keys": "API key"
+    },
+    "unknown": "Server ini tidak mengenal kuota ini. Muat ulang halaman."
+  },
+  "adminUsers": {
+    "description": "Semua akun di instance ini.",
+    "search": "Cari",
+    "searchHint": "Email atau nama",
+    "empty": "Tidak ada pengguna yang cocok dengan filter ini.",
+    "platformRole": "Peran platform",
+    "noRole": "Tidak ada",
+    "twoFactor": "Masuk dua langkah",
+    "on": "Aktif",
+    "off": "Nonaktif",
+    "tenants": "Tenant"
+  },
+  "platformRoles": {
+    "platform_owner": "Pemilik platform",
+    "platform_admin": "Admin platform",
+    "platform_support": "Dukungan",
+    "platform_billing": "Tagihan",
+    "platform_viewer": "Pemantau"
+  },
+  "adminAudit": {
+    "description": "Aksi terkait keamanan di instance ini, terbaru di atas.",
+    "empty": "Tidak ada entri audit yang cocok dengan filter ini.",
+    "scope": "Log",
+    "scopeAll": "Semua",
+    "scopePlatform": "Platform",
+    "scopeTenant": "Satu tenant",
+    "tenantId": "ID tenant",
+    "tenantIdHint": "Diawali dengan ten_",
+    "tenantIdInvalid": "ID tenant ini belum lengkap.",
+    "chooseTenant": "Masukkan ID tenant untuk melihat log tenant tersebut.",
+    "action": "Aksi",
+    "actionHint": "Nama persis, misalnya auth.login",
+    "verifyTitle": "Pemeriksaan integritas",
+    "verifyDescription": "Menemukan entri yang diubah atau dihapus. Platform dan setiap tenant punya log sendiri, dan masing-masing diperiksa terpisah.",
+    "verifyPlatform": "Verifikasi log platform",
+    "verifyTenant": "Verifikasi log tenant ini",
+    "verifyFailed": "Pemeriksaan tidak berjalan",
+    "broken": "Pemeriksaan integritas gagal",
+    "brokenDescription": "Log ini diubah di luar RustWa atau rusak. Jangan mengandalkannya mulai dari titik ini, dan selidiki sebelum ada hal lain yang diubah.",
+    "valid": "Tidak ada perubahan yang ditemukan",
+    "validDescription": "Entri yang diperiksa saling cocok dan sesuai dengan checkpoint bertanda tangan. Entri yang lebih baru dari checkpoint terakhir hanya dibandingkan satu sama lain. Pemeriksaan ini hanya memakai checkpoint di database. Untuk memastikan checkpoint tidak ikut diganti bersama log, bandingkan dengan salinan di tempat lain lewat baris perintah.",
+    "consistent": "Entri saling cocok, tetapi tidak ada checkpoint yang diperiksa",
+    "consistentDescription": "Tanpa checkpoint bertanda tangan, pemeriksaan ini tidak bisa memastikan bahwa seluruh log tidak ditulis ulang.",
+    "nothing": "Tidak ada entri untuk diperiksa",
+    "nothingDescription": "Hasil ini tidak menunjukkan apakah ada entri yang hilang.",
+    "unchainedNote": "Entri tanpa hash tidak diperiksa.",
+    "position": "Masalah pertama di",
+    "entry": "Entri nomor {{seq}}",
+    "noPosition": "Tidak terkait satu entri",
+    "problem": "Masalah",
+    "unknownProblem": "Tidak dirinci oleh server",
+    "entriesChecked": "Entri diperiksa",
+    "checkpointsChecked": "Checkpoint diperiksa",
+    "unchained": "Entri tanpa hash",
+    "verifiedAt": "Diperiksa pada",
+    "problems": {
+      "missing_entry": "Ada entri yang hilang",
+      "modified_entry": "Isi sebuah entri diubah",
+      "broken_link": "Sebuah entri tidak tersambung dengan entri sebelumnya",
+      "truncated_tail": "Entri di bagian akhir dihapus",
+      "head_mismatch": "Catatan akhir log tidak cocok dengan entri terakhir",
+      "checkpoint_mismatch": "Log ditulis ulang setelah checkpoint",
+      "unchecked_checkpoint_mismatch": "Log bertentangan dengan checkpoint yang kuncinya tidak ada di server ini",
+      "invalid_checkpoint": "Tanda tangan sebuah checkpoint tidak sah",
+      "unchained_count_changed": "Jumlah entri tanpa hash berubah"
+    },
+    "partial": "Tidak ada perubahan yang ditemukan, tetapi sebagian checkpoint tidak bisa diperiksa",
+    "partialDescription": "Entri yang diperiksa saling cocok dan sesuai dengan checkpoint yang bisa diperiksa. Ini bukan verifikasi penuh.",
+    "uncheckedNote": "Sebagian checkpoint dilewati karena kunci penandatangannya tidak tersedia di server ini.",
+    "checkpointsUnchecked": "Checkpoint tidak diperiksa"
   }
 }

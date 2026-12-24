@@ -15,6 +15,7 @@ import { ComingSoon } from "@/components/coming-soon";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { PublicLayout } from "@/components/layout/public-layout";
 import { RouteError } from "@/components/route-error";
+import { validateAuditSearch, validateUserSearch } from "@/lib/admin-search";
 import { captureLinkToken } from "@/lib/link-token";
 import { validateLoginSearch } from "@/lib/redirect";
 import { hasActiveSession, requirePlatformRole, requireSession } from "@/lib/session";
@@ -185,14 +186,30 @@ const adminChild = <TPath extends string>(
     component: lazyRouteComponent(adminPages, exportName),
   });
 
+// Filters live in the URL, so a filtered list can be reloaded and shared.
+const adminUsersRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "users",
+  validateSearch: validateUserSearch,
+  component: lazyRouteComponent(adminPages, "AdminUsersPage"),
+});
+const adminAuditRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "audit",
+  validateSearch: validateAuditSearch,
+  component: lazyRouteComponent(adminPages, "AdminAuditPage"),
+});
+
 const adminChildren = [
   adminChild("/", "AdminOverviewPage"),
   adminChild("tenants", "AdminTenantsPage"),
+  adminChild("tenants/$tenantId", "AdminTenantDetailPage"),
+  adminUsersRoute,
   adminChild("sessions", "AdminSessionsPage"),
   adminChild("campaigns", "AdminCampaignsPage"),
   adminChild("health", "AdminHealthPage"),
   adminChild("security", "AdminSecurityPage"),
-  adminChild("audit", "AdminAuditPage"),
+  adminAuditRoute,
 ] as const;
 
 export const routeTree = rootRoute.addChildren([

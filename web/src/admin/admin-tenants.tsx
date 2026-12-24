@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -6,10 +7,7 @@ import { DateTime } from "@/components/date-time";
 import { PageHeader } from "@/components/page-header";
 import { PagedList } from "@/components/paged-list";
 import { Alert } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Table, Td, Th } from "@/components/ui/table";
@@ -23,6 +21,9 @@ import {
 import { statusLabel } from "@/lib/labels";
 import { usePagedQuery } from "@/lib/paging";
 import { useCan } from "@/lib/session";
+import { AdminNotServedHere } from "./admin-not-served-here";
+import { ReasonField } from "./reason-field";
+import { TenantStatusBadge } from "./tenant-status-badge";
 
 const STATUS_FILTERS = ["active", "suspended"] as const;
 
@@ -61,7 +62,7 @@ export function AdminTenantsPage() {
           ))}
         </Select>
       </div>
-      <PagedList query={query} empty={t("adminTenants.empty")}>
+      <PagedList query={query} empty={t("adminTenants.empty")} notFound={<AdminNotServedHere />}>
         {(tenants) => (
           <Table label={t("admin.nav.tenants")}>
             <thead>
@@ -78,21 +79,17 @@ export function AdminTenantsPage() {
               {tenants.map((tenant) => (
                 <tr key={tenant.id}>
                   <Td>
-                    <span className="font-medium">{tenant.name}</span>
+                    <Link
+                      to="/admin/tenants/$tenantId"
+                      params={{ tenantId: tenant.id }}
+                      className="font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      {tenant.name}
+                    </Link>
                     <code className="block text-xs text-muted-foreground">{tenant.slug}</code>
                   </Td>
                   <Td>
-                    <Badge
-                      tone={
-                        tenant.status === "active"
-                          ? "success"
-                          : tenant.status === "suspended"
-                            ? "danger"
-                            : "neutral"
-                      }
-                    >
-                      {statusLabel(t, tenant.status)}
-                    </Badge>
+                    <TenantStatusBadge status={tenant.status} />
                   </Td>
                   <Td>{tenant.member_count}</Td>
                   <Td className="text-xs">
@@ -179,21 +176,12 @@ function SuspendDialog({
       }}
       onClose={onClose}
     >
-      <Field
-        label={t("adminTenants.reason")}
-        hint={t("adminTenants.reasonHint")}
+      <ReasonField
+        value={reason}
+        onChange={setReason}
         error={missing ? t("adminTenants.reasonRequired") : undefined}
-      >
-        {(control) => (
-          <Input
-            {...control}
-            data-autofocus
-            autoComplete="off"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-        )}
-      </Field>
+        autoFocus
+      />
     </ConfirmDialog>
   );
 }

@@ -3,17 +3,20 @@ import { useTranslation } from "react-i18next";
 import { ErrorDetails } from "@/components/error-details";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api";
+import { ApiError, isNotFound } from "@/lib/api";
 import type { PagedQuery } from "@/lib/paging";
 
 /** Loading, error, no-access, empty and "load more" states around a list. */
 export function PagedList<T>({
   query,
   empty,
+  notFound,
   children,
 }: {
   query: PagedQuery<T>;
   empty: string;
+  /** Shown instead of the error when the server has no such list at all. */
+  notFound?: ReactNode;
   children: (items: T[]) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -27,6 +30,7 @@ export function PagedList<T>({
   if (query.error instanceof ApiError && query.error.code === "FORBIDDEN") {
     return <Alert>{t("errors.noAccess")}</Alert>;
   }
+  if (notFound && !query.data && isNotFound(query.error)) return notFound;
   const error = query.error ? (
     <div className="flex flex-col items-start gap-3">
       <ErrorDetails error={query.error} title={t("errors.loadFailed")} />

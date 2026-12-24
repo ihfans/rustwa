@@ -1,8 +1,9 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { mockFetch } from "./fetch";
 import { renderAt } from "./render";
-import { makeMe } from "./session";
+import { makeMe, ok } from "./session";
 
 describe("dashboard layout", () => {
   it("exposes landmarks and all sidebar menu items", async () => {
@@ -62,11 +63,18 @@ describe("dashboard layout", () => {
   });
 
   it("admin panel has its own menu", async () => {
-    await renderAt("/admin/audit", { me: makeMe({ platform_roles: ["platform_owner"] }) });
+    mockFetch({ "GET /admin/v1/audit-logs": () => ok([]) });
+    await renderAt("/admin/audit", {
+      me: makeMe({
+        platform_roles: ["platform_owner"],
+        permissions: ["platform.tenant.read", "platform.user.read", "platform.security"],
+      }),
+    });
     const nav = await screen.findByRole("navigation", { name: "Admin navigation" });
     for (const label of [
       "Overview",
       "Tenants",
+      "Users",
       "Sessions",
       "Campaigns & Abuse",
       "System Health",

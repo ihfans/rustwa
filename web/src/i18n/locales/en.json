@@ -56,12 +56,15 @@
     "nav": {
       "overview": "Overview",
       "tenants": "Tenants",
+      "users": "Users",
       "sessions": "Sessions",
       "campaignsAbuse": "Campaigns & Abuse",
       "systemHealth": "System Health",
       "security": "Security",
       "audit": "Audit"
-    }
+    },
+    "notServedTitle": "The admin console is not available at this address",
+    "notServedDescription": "It may be served at a different address. Ask the person who runs this server for it."
   },
   "home": {
     "title": "Home",
@@ -168,7 +171,8 @@
     "mailNotConfigured": "This instance cannot send email. Ask your administrator for a reset link.",
     "alreadyMember": "This person is already in the workspace.",
     "alreadyInvited": "This address already has an open invitation. Send it again from the list.",
-    "accountExists": "An account with this address exists already. Sign in to accept the invitation."
+    "accountExists": "An account with this address exists already. Sign in to accept the invitation.",
+    "verificationRunning": "Another check is already running. Wait a moment, then try again."
   },
   "notFound": {
     "title": "Page not found",
@@ -313,7 +317,8 @@
     "actor": "Actor",
     "resource": "Resource",
     "details": "Details",
-    "show": "Show"
+    "show": "Show",
+    "reason": "Reason"
   },
   "adminTenants": {
     "description": "Every workspace on this instance.",
@@ -331,7 +336,13 @@
     "reasonRequired": "Reason is required.",
     "reactivate": "Reactivate",
     "reactivateNamed": "Reactivate {{name}}",
-    "reactivateDescription": "The tenant can use the service again right away."
+    "reactivateDescription": "The tenant can use the service again right away.",
+    "slug": "Short name",
+    "back": "All tenants",
+    "viewAudit": "View audit log",
+    "detailFailed": "Could not load this tenant",
+    "reasonTooLong": "Use at most 500 characters.",
+    "reasonInvalid": "Use a single line of plain text."
   },
   "roles": {
     "owner": "Owner",
@@ -541,5 +552,108 @@
     "linkDescription": "This instance cannot send email, so pass this link on yourself. Whoever has it can join. It is shown only once.",
     "link": "Invitation link",
     "linkDone": "I have passed it on"
+  },
+  "quotas": {
+    "title": "Quotas",
+    "plan": "Plan: {{name}}",
+    "description": "An override replaces the plan limit for this tenant only.",
+    "empty": "This server does not enforce any quota.",
+    "loadFailed": "Could not load the quotas",
+    "quota": "Quota",
+    "used": "In use",
+    "effective": "Limit now",
+    "planLimit": "Plan limit",
+    "override": "Override",
+    "none": "None",
+    "unlimited": "Unlimited",
+    "over": "Over the limit",
+    "edit": "Change",
+    "editNamed": "Change limit: {{name}}",
+    "saved": "The limit for \"{{name}}\" was saved.",
+    "inUse": "In use now: {{used}}.",
+    "choice": "Limit for this tenant",
+    "usePlan": "Use the plan limit ({{limit}})",
+    "useNumber": "Set a number",
+    "number": "Limit",
+    "belowUse": "This is below what is in use. Nothing is removed, but nothing new can be added.",
+    "numberInvalid": "Enter a whole number, 0 or higher.",
+    "refused": "The server did not accept this limit.",
+    "unchanged": "This is already the current setting. Choose something else.",
+    "keys": {
+      "max_users": "Users",
+      "max_api_keys": "API keys"
+    },
+    "unknown": "This server does not know this quota. Reload the page."
+  },
+  "adminUsers": {
+    "description": "Every account on this instance.",
+    "search": "Search",
+    "searchHint": "Email or name",
+    "empty": "No users match these filters.",
+    "platformRole": "Platform role",
+    "noRole": "None",
+    "twoFactor": "Two-step sign-in",
+    "on": "On",
+    "off": "Off",
+    "tenants": "Tenants"
+  },
+  "platformRoles": {
+    "platform_owner": "Platform owner",
+    "platform_admin": "Platform admin",
+    "platform_support": "Support",
+    "platform_billing": "Billing",
+    "platform_viewer": "Viewer"
+  },
+  "adminAudit": {
+    "description": "Security-relevant actions on this instance, newest first.",
+    "empty": "No audit entries match these filters.",
+    "scope": "Log",
+    "scopeAll": "All",
+    "scopePlatform": "Platform",
+    "scopeTenant": "One tenant",
+    "tenantId": "Tenant ID",
+    "tenantIdHint": "Starts with ten_",
+    "tenantIdInvalid": "This is not a complete tenant ID.",
+    "chooseTenant": "Enter a tenant ID to see that tenant's log.",
+    "action": "Action",
+    "actionHint": "Exact name, for example auth.login",
+    "verifyTitle": "Integrity check",
+    "verifyDescription": "Finds entries that were changed or removed. The platform and each tenant have their own log, and each one is checked separately.",
+    "verifyPlatform": "Verify the platform log",
+    "verifyTenant": "Verify this tenant's log",
+    "verifyFailed": "The check did not run",
+    "broken": "Integrity check failed",
+    "brokenDescription": "This log was changed outside RustWa or is damaged. Do not rely on it from this point on, and investigate before anything else is changed.",
+    "valid": "No changes found",
+    "validDescription": "The checked entries fit together and match the signed checkpoints. Entries newer than the last checkpoint are only compared with each other. This check uses only checkpoints stored in the database. To rule out that they were replaced together with the log, compare with a copy kept elsewhere, using the command line.",
+    "consistent": "Entries fit together, but no checkpoint was checked",
+    "consistentDescription": "Without a signed checkpoint, this check cannot rule out that the whole log was rewritten.",
+    "nothing": "There were no entries to check",
+    "nothingDescription": "This result says nothing about whether entries are missing.",
+    "unchainedNote": "Entries without a hash were not checked.",
+    "position": "First problem at",
+    "entry": "Entry number {{seq}}",
+    "noPosition": "Not tied to one entry",
+    "problem": "Problem",
+    "unknownProblem": "Not specified by the server",
+    "entriesChecked": "Entries checked",
+    "checkpointsChecked": "Checkpoints checked",
+    "unchained": "Entries without a hash",
+    "verifiedAt": "Checked at",
+    "problems": {
+      "missing_entry": "An entry is missing",
+      "modified_entry": "The content of an entry was changed",
+      "broken_link": "An entry does not follow from the one before it",
+      "truncated_tail": "Entries were removed from the end",
+      "head_mismatch": "The recorded end of the log does not match the last entry",
+      "checkpoint_mismatch": "The log was rewritten after a checkpoint",
+      "unchecked_checkpoint_mismatch": "The log contradicts a checkpoint whose key is not on this server",
+      "invalid_checkpoint": "The signature of a checkpoint is not valid",
+      "unchained_count_changed": "The number of entries without a hash changed"
+    },
+    "partial": "No changes found, but some checkpoints could not be checked",
+    "partialDescription": "The checked entries fit together and match the checkpoints that could be checked. This is not a full verification.",
+    "uncheckedNote": "Some checkpoints were skipped because the key they were signed with is not available on this server.",
+    "checkpointsUnchecked": "Checkpoints not checked"
   }
 }

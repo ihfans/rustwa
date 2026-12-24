@@ -2,7 +2,10 @@ import { useTranslation } from "react-i18next";
 import { ComingSoon } from "@/components/coming-soon";
 import { SystemStatusPanel } from "@/pages/status";
 
+export { AdminAuditPage } from "./admin-audit";
+export { AdminTenantDetailPage } from "./admin-tenant-detail";
 export { AdminTenantsPage } from "./admin-tenants";
+export { AdminUsersPage } from "./admin-users";
 
 export function AdminOverviewPage() {
   const { t } = useTranslation();
@@ -29,8 +32,4 @@ export function AdminHealthPage() {
 export function AdminSecurityPage() {
   const { t } = useTranslation();
   return <ComingSoon title={t("admin.nav.security")} />;
-}
-export function AdminAuditPage() {
-  const { t } = useTranslation();
-  return <ComingSoon title={t("admin.nav.audit")} />;
 }

@@ -16,6 +16,7 @@ export function errorMessage(error: unknown, t: ReturnType<typeof useTranslation
       if (reason === "last_owner") return t("errors.lastOwner");
       if (reason === "last_passkey") return t("errors.lastPasskey");
       if (reason === "own_second_factor_missing") return t("errors.ownSecondFactorMissing");
+      if (reason === "verification_running") return t("errors.verificationRunning");
       if (reason === "own_address_not_included") return t("errors.ownAddressNotIncluded");
     }
     // Backend messages are already localised via Accept-Language.
