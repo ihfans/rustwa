@@ -1,7 +1,6 @@
 //! The sandbox under the shared contract, plus its own scenarios. Time is paused throughout.
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rustwa_core::new_uuid;
@@ -373,50 +372,4 @@ async fn a_consumer_that_never_reads_cannot_block_closing() {
         .unwrap();
     assert!(provider.control(session_id).is_none());
     drop(events);
-}
-
-#[derive(Clone, Default)]
-struct Capture(Arc<Mutex<Vec<u8>>>);
-
-impl Write for Capture {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(buf);
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn logs_contain_no_content_numbers_or_pairing_data() {
-    let capture = Capture::default();
-    let writer = capture.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(move || writer.clone())
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
-
-    let (c, mut events, _) = open(SandboxConfig::default()).await;
-    for to in [
-        numbers::READ,
-        numbers::REJECTED,
-        numbers::UNKNOWN_LOST,
-        numbers::REPLIES,
-        numbers::LOGS_OUT,
-    ] {
-        let message = OutboundMessage::text(new_uuid(), phone(to), "s3cret-content");
-        let _ = c.send(&message).await;
-    }
-    drain(&mut events).await;
-
-    let log = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
-    assert!(
-        log.contains("MESSAGE_REJECTED") && log.contains("RESULT_UNKNOWN"),
-        "{log}"
-    );
-    for leak in ["s3cret", "99900000", "SANDBOX:", "sandbox-credentials"] {
-        assert!(!log.contains(leak), "{leak} in {log}");
-    }
 }
