@@ -1,0 +1,27 @@
+[package]
+name = "rustwa-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-crypto.workspace = true
+rustwa-provider.workspace = true
+rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rustwa-storage = { workspace = true, features = ["test-support"] }
+base64.workspace = true
+tokio.workspace = true

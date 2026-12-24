@@ -1,6 +1,6 @@
 # Model Data Awal (ERD) - RustWa
 
-> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`, tabel identitas Fase 2 di `20261224000001..11` dan `20261224000020` (faktor kedua).
+> Draf v0.1 (2026-12-22). Ini **model konseptual**: tipe & kolom final ditetapkan di migrasi `migrations/` per fase. Tabel Fase 1 sudah ada di migrasi `20261222000001..3`, tabel identitas Fase 2 di `20261224000001..11` dan `20261224000020` (faktor kedua), tabel provider & sesi Fase 3 di `20261224000060`.
 
 ## Aturan umum (ADR-0003/0004/0006/0007)
 
@@ -159,9 +159,16 @@ erDiagram
 
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
-| `provider_accounts` | 🔒 | `provider_type` (`cloud_official`/`web_unofficial`/`sandbox`), `external_account_id`, `encrypted_credentials` 🔐, `status`, `metadata` | (`tenant_id`, `provider_type`) |
-| `sessions` | 🔒 | `provider_account_id`, `provider_type`, `name`, `phone_number`, `status`, `encrypted_session_reference` 🔐, `lease_owner`, `lease_expires_at` | (`tenant_id`, `status`); (`lease_expires_at`) untuk takeover |
-| `feature_flags` | - (scope global/plan/tenant) | `key`, `scope`, `scope_id`, `value` | PK (`key`, `scope`, `scope_id`) - termasuk **kill switch** provider unofficial |
+| `provider_accounts` | 🔒 | `provider_type` (`cloud_official`/`web_unofficial`/`sandbox`), `external_account_id`, `encrypted_credentials` 🔐, `credentials_key_id`, `status` (`active`/`credentials_invalid`/`disabled`), `metadata` (tanpa rahasia), `deleted_at` | (`tenant_id`, `provider_type`, `id`); unique (`tenant_id`, `id`, `provider_type`); unique parsial (`tenant_id`, `provider_type`, `external_account_id`) |
+| `sessions` | 🔒 | `provider_account_id`, `provider_type`, `name`, `phone_number`, `status` (13 status, huruf besar), `encrypted_session_reference` 🔐, `session_reference_key_id`, `lease_owner`, `lease_expires_at`, `lease_epoch` (fencing), `last_connected_at`, `last_disconnected_at`, `deleted_at` | (`tenant_id`, `status`); (`tenant_id`, `provider_account_id`); FK (`tenant_id`, `provider_account_id`, `provider_type`); unique (`tenant_id`, `id`) |
+| `feature_flags` | - (scope global/plan/tenant) | `key`, `scope`, `scope_id`, `value` | PK (`key`, `scope`, `scope_id`) - termasuk **kill switch** provider unofficial. Belum dimigrasi |
+
+Catatan Fase 3:
+
+- FK komposit menjamin sesi hanya menunjuk akun tenant yang sama dengan provider yang sama, dan kolom `*_key_id` hanya menunjuk DEK tenant yang sama (`encryption_keys` mendapat unique (`tenant_id`, `id`)).
+- Ciphertext memuat versi format, algoritma, dan `key_id`; kolom `*_key_id` mengulang `key_id` supaya baris mudah dicari saat rotasi DEK. Versi DEK ada di `encryption_keys.version`.
+- Penghapusan bersifat soft-delete, tetapi rahasianya langsung dikosongkan (dipaksa CHECK). Akun yang masih dipakai sesi dan sesi dengan lease aktif tidak bisa dihapus.
+- Indeks untuk pengambilalihan lease lintas tenant dibuat bersama supervisor sesi di Fase 4, sesuai bentuk query-nya.
 
 ## Fase 4 - Pesan, event, webhook, pemakaian
 

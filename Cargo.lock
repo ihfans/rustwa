@@ -2593,6 +2593,8 @@ dependencies = [
  "hex",
  "http",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "ipnet",
  "metrics",
  "metrics-exporter-prometheus",
@@ -2613,6 +2615,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "tempfile",
  "time",
  "tokio",
  "totp-rs",
@@ -2753,6 +2756,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustwa-provider"
+version = "0.1.0"
+dependencies = [
+ "rustwa-core",
+ "rustwa-provider",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "rustwa-server"
 version = "0.1.0"
 dependencies = [
@@ -2777,10 +2797,28 @@ dependencies = [
  "sha2",
  "sqlx",
  "tempfile",
+ "time",
  "tokio",
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "rustwa-session"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "rustwa-core",
+ "rustwa-crypto",
+ "rustwa-provider",
+ "rustwa-storage",
+ "rustwa-tenancy",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

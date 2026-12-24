@@ -205,6 +205,46 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
             "This capability is not supported by the selected provider.",
             "Kemampuan ini tidak didukung oleh provider yang dipilih.",
         ),
+        "PROVIDER_DISABLED" => (
+            "This connection type is turned off on this server.",
+            "Jenis koneksi ini dinonaktifkan di server ini.",
+        ),
+        "PROVIDER_UNAVAILABLE" => (
+            "The WhatsApp connection is temporarily unavailable. Try again later.",
+            "Koneksi WhatsApp sedang tidak tersedia. Coba lagi nanti.",
+        ),
+        "PROVIDER_TIMEOUT" => (
+            "The WhatsApp connection did not answer in time.",
+            "Koneksi WhatsApp tidak menjawab tepat waktu.",
+        ),
+        "PROVIDER_RATE_LIMITED" => (
+            "The sending limit of the WhatsApp connection has been reached. Try again later.",
+            "Batas pengiriman koneksi WhatsApp sudah tercapai. Coba lagi nanti.",
+        ),
+        "PROVIDER_AUTH_FAILED" => (
+            "The credentials of this WhatsApp connection were not accepted.",
+            "Kredensial koneksi WhatsApp ini tidak diterima.",
+        ),
+        "SESSION_NOT_CONNECTED" => (
+            "This WhatsApp session is not connected.",
+            "Sesi WhatsApp ini tidak terhubung.",
+        ),
+        "SESSION_LOGGED_OUT" => (
+            "This WhatsApp session was logged out. Pair it again.",
+            "Sesi WhatsApp ini sudah keluar. Hubungkan kembali.",
+        ),
+        "RECIPIENT_UNREACHABLE" => (
+            "The recipient cannot be reached on WhatsApp.",
+            "Penerima tidak dapat dihubungi di WhatsApp.",
+        ),
+        "MESSAGE_REJECTED" => (
+            "The message was rejected by the WhatsApp connection.",
+            "Pesan ditolak oleh koneksi WhatsApp.",
+        ),
+        "RESULT_UNKNOWN" => (
+            "It is not known whether the message was sent. Check before sending it again.",
+            "Belum diketahui apakah pesan terkirim. Periksa dulu sebelum mengirim ulang.",
+        ),
         "SERVICE_UNAVAILABLE" => (
             "The service is temporarily unavailable.",
             "Layanan sedang tidak tersedia.",

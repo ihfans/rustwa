@@ -102,11 +102,11 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-SES-1 | T | Dua worker memegang sesi yang sama → kunci Signal korup / pesan ganda | S/T | Lease DB dengan fencing token, perpanjangan berkala, ambil alih hanya setelah kedaluwarsa |
-| T-SES-2 | I | QR/pairing code bocor ke pihak tak berwenang | S/K | Dikirim hanya via SSE/WS ke klien berpermission `session.connect`, tidak di log/endpoint publik, kedaluwarsa |
+| T-SES-1 | T | Dua worker memegang sesi yang sama → kunci Signal korup / pesan ganda | S/T | Lease DB dengan fencing token, perpanjangan berkala, ambil alih hanya setelah kedaluwarsa. Kolom lease dan `lease_epoch` ada; penegakannya di supervisor sesi (rencana) |
+| T-SES-2 | I | QR/pairing code bocor ke pihak tak berwenang | S/K | Dikirim hanya via SSE/WS ke klien berpermission `session.connect`, tidak di endpoint publik (rencana); tidak muncul di `Debug`/log dan kedaluwarsa (ada, teruji) |
 | T-SES-3 | D | Panic/loop satu sesi menjatuhkan proses | S/T | Task terisolasi, `catch_unwind` di batas task, batas resource per sesi/tenant |
 | T-SES-4 | D | Badai reconnect membebani WhatsApp/infrastruktur | S/S | Backoff eksponensial + jitter, batas retry |
-| T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Audit + soft-delete 30 hari |
+| T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Soft-delete yang langsung menghapus rahasia (ada); audit dan purge 30 hari (rencana) |
 
 ## 5. Provider web (unofficial, `whatsapp-rust`)
 
@@ -119,6 +119,20 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-PW-5 | S | MITM karena TLS dimatikan (feature `danger-skip-tls-verify`) | R/K | Larang feature di CI |
 | T-PW-6 | D | Nomor diblokir/protokol berubah | T/S | Penandaan unofficial, persetujuan risiko, kill switch global/tenant/region, migrasi ke Cloud API |
 | T-PW-7 | E | Provider unofficial aktif di region/build yang dilarang | R/S | Feature flag Cargo, kill switch per region |
+
+## 5a. Lapisan provider & sandbox
+
+Keputusan desain: [ADR-0005](../../adr/0005-provider-abstraction-capability-model.md).
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-PRV-1 | T | Hasil kirim tak pasti dianggap gagal lalu dikirim ulang (pesan ganda), atau dianggap sukses | S/S | `SendOutcome` tiga arah, timeout dan koneksi putus selalu `Unknown`, dinormalkan di `ProviderConnection` (ada, teruji). Penyimpanan status dan rekonsiliasi: Fase 4 |
+| T-PRV-2 | I | Nomor, isi pesan, data pairing, atau kredensial bocor lewat log, error, atau diagnostik | S/T | Tipe `Redacted`/`SecretBytes`, error tanpa teks bebas, diagnostik hanya enum dan penghitung (ada, teruji termasuk log level TRACE) |
+| T-PRV-3 | E | Provider yang dimatikan tetap dipakai | S/T | Switch dicek saat connect dan setiap send, tidak terbaca = mati (ada, teruji). Penyimpanan switch dan penutupan koneksi yang sudah terbuka: rencana |
+| T-PRV-4 | S | Sandbox disangka pengiriman nyata | S/S | `provider_type: "sandbox"`, `simulated` di diagnostik, ID pesan `sandbox-`, QR dan kode yang jelas palsu, tanpa jaringan; label di dashboard menyusul |
+| T-PRV-5 | T/I | Sesi menunjuk akun atau kunci tenant lain; ciphertext dipindah antar baris atau tenant | R/K | RLS `FORCE`, FK komposit, AAD tenant + tabel + kolom + baris (ada, teruji di level SQL) |
+| T-PRV-6 | D | Provider menggantung, konsumen event lambat, atau pesan masuk raksasa | S/S | Batas waktu setiap panggilan, kanal event terbatas, penutupan tidak menunggu konsumen, teks, nama, dan emoji masuk dipotong, event dengan ID raksasa dibuang (ada, teruji) |
+| T-PRV-7 | I | SSRF lewat URL media | S/T | Media hanya diterima sebagai byte; provider tidak mengambil URL (ada) |
 
 ## 6. Provider Cloud API resmi (Meta)
 
@@ -178,7 +192,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-ADM-1 | S | Akses panel dari internet publik | S/K | `/admin` hanya via zero-trust/IP allowlist; host/port terpisah opsional |
 | T-ADM-2 | E | Penyalahgunaan impersonation | S/T | Terbatas, berbatas waktu, alasan wajib, ditampilkan ke tenant, audit |
 | T-ADM-3 | E | Satu admin melakukan aksi destruktif (kill switch global, hapus tenant, rotasi KEK) | R/K | 4-eyes, JIT ≤4 jam, break-glass + alert |
-| T-ADM-4 | R | Admin menghapus jejak | R/K | Hash chain per partisi + trigger append-only + `rustwa-server audit verify` (ada); checkpoint HMAC lewat `audit checkpoint` (ada, penjadwalan dan salinan WORM masih tugas operator) |
+| T-ADM-4 | R | Admin menghapus jejak | R/K | Hash chain per partisi + trigger append-only + `rustwa-server audit verify` (ada); checkpoint HMAC terjadwal di worker (ada); salinan di luar database lewat `audit checkpoint --output` masih tugas operator, dan hanya salinan itu yang membuktikan log ditulis ulang bersama checkpoint-nya |
 | T-ADM-5 | I | XSS tersimpan dari data tenant ke admin (privilege tinggi) | S/K | Escape, CSP ketat, Trusted Types |
 
 ## 12. AI auto-reply & MCP
@@ -221,7 +235,7 @@ Prosedur operasi dan batasnya: [key-management.md](../key-management.md).
 | T-CRY-1 | T | Ciphertext dipindah ke tenant, tabel, kolom, atau record lain | S/T | AAD mengikat keempatnya plus header; DEK terbungkus diikat ke ID, tenant, kegunaan, dan versinya (ada, teruji) |
 | T-CRY-2 | I | Kunci bocor lewat log atau `Debug` | S/K | Tipe kunci tanpa `Debug` yang membocorkan, `zeroize`, error tanpa material kunci (ada) |
 | T-CRY-3 | I | Data tenant terhapus dipulihkan dari backup/WAL memakai master key | R/T | Shredding di database aktif (ada). Sisa risiko sampai backup kedaluwarsa atau master key lama dihancurkan |
-| T-CRY-4 | D | Master key hilang atau diganti tanpa rewrap | S/K | Sidik jari KEK per DEK memberi error jelas; salinan offline. Perintah rewrap belum ada |
+| T-CRY-4 | D | Master key hilang atau diganti tanpa rewrap | S/K | Sidik jari KEK per DEK memberi error jelas; salinan offline. Server menolak start bila ada DEK yang tidak bisa dibuka; `keys rewrap` mengganti master key dengan kunci lama sebagai kunci sekunder |
 | T-CRY-5 | T/R | Entri audit diubah, dihapus, ditukar, atau dipotong | S/T | Hash chain + checkpoint HMAC (ada, teruji). Tanpa salinan checkpoint di luar database, penulis DB penuh bisa menulis ulang log |
 | T-CRY-6 | R | Entri audit palsu ditambahkan lewat role aplikasi yang dikuasai | S/S | Diterima untuk saat ini: rantai membuktikan urutan dan keutuhan, bukan kebenaran isi |
 | T-CRY-7 | D | Append audit per partisi berjalan bergantian; banjir login gagal memperlambat aksi platform | S/S | Rate limit login; entri audit ditulis dekat commit agar kunci singkat |

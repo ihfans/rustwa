@@ -8,7 +8,7 @@ pub mod token;
 
 pub use error::{Error, ErrorCode, Result};
 pub use id::{IdPrefix, ParseIdError, PrefixedId, new_uuid};
-pub use secret::SecretString;
+pub use secret::{SecretBytes, SecretString};
 
 /// Teks atribusi wajib.
 pub const ATTRIBUTION: &str = "by:sumberdev (https://sumberdev.com)";

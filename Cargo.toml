@@ -28,6 +28,8 @@ rustwa-notifications = { path = "crates/rustwa-notifications" }
 rustwa-jobs = { path = "crates/rustwa-jobs" }
 rustwa-tenancy = { path = "crates/rustwa-tenancy" }
 rustwa-auth = { path = "crates/rustwa-auth" }
+rustwa-provider = { path = "crates/rustwa-provider" }
+rustwa-session = { path = "crates/rustwa-session" }
 rustwa-api = { path = "crates/rustwa-api" }
 
 # --- runtime & async ---
@@ -41,6 +43,8 @@ tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["cors", "compression-gzip", "compression-br", "set-header", "limit"] }
 http = "1.6"
 http-body-util = "0.1.5"
+hyper = { version = "1.13", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["http1", "server-graceful", "tokio"] }
 
 # --- serialisasi ---
 serde = { version = "1.0.230", features = ["derive"] }

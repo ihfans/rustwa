@@ -43,6 +43,16 @@ pub enum ErrorCode {
     WeakPassword,
     QuotaExceeded,
     CapabilityNotSupported,
+    ProviderDisabled,
+    ProviderUnavailable,
+    ProviderTimeout,
+    ProviderRateLimited,
+    ProviderAuthFailed,
+    SessionNotConnected,
+    SessionLoggedOut,
+    RecipientUnreachable,
+    MessageRejected,
+    ResultUnknown,
     ServiceUnavailable,
     InternalError,
 }
@@ -80,6 +90,16 @@ impl ErrorCode {
         ErrorCode::WeakPassword,
         ErrorCode::QuotaExceeded,
         ErrorCode::CapabilityNotSupported,
+        ErrorCode::ProviderDisabled,
+        ErrorCode::ProviderUnavailable,
+        ErrorCode::ProviderTimeout,
+        ErrorCode::ProviderRateLimited,
+        ErrorCode::ProviderAuthFailed,
+        ErrorCode::SessionNotConnected,
+        ErrorCode::SessionLoggedOut,
+        ErrorCode::RecipientUnreachable,
+        ErrorCode::MessageRejected,
+        ErrorCode::ResultUnknown,
         ErrorCode::ServiceUnavailable,
         ErrorCode::InternalError,
     ];
@@ -117,6 +137,16 @@ impl ErrorCode {
             ErrorCode::WeakPassword => "WEAK_PASSWORD",
             ErrorCode::QuotaExceeded => "QUOTA_EXCEEDED",
             ErrorCode::CapabilityNotSupported => "CAPABILITY_NOT_SUPPORTED",
+            ErrorCode::ProviderDisabled => "PROVIDER_DISABLED",
+            ErrorCode::ProviderUnavailable => "PROVIDER_UNAVAILABLE",
+            ErrorCode::ProviderTimeout => "PROVIDER_TIMEOUT",
+            ErrorCode::ProviderRateLimited => "PROVIDER_RATE_LIMITED",
+            ErrorCode::ProviderAuthFailed => "PROVIDER_AUTH_FAILED",
+            ErrorCode::SessionNotConnected => "SESSION_NOT_CONNECTED",
+            ErrorCode::SessionLoggedOut => "SESSION_LOGGED_OUT",
+            ErrorCode::RecipientUnreachable => "RECIPIENT_UNREACHABLE",
+            ErrorCode::MessageRejected => "MESSAGE_REJECTED",
+            ErrorCode::ResultUnknown => "RESULT_UNKNOWN",
             ErrorCode::ServiceUnavailable => "SERVICE_UNAVAILABLE",
             ErrorCode::InternalError => "INTERNAL_ERROR",
         }
@@ -140,20 +170,33 @@ impl ErrorCode {
             | ErrorCode::MfaRequired
             | ErrorCode::MfaEnrollmentRequired
             | ErrorCode::PasskeyRequired
+            | ErrorCode::ProviderDisabled
             | ErrorCode::TenantSuspended => 403,
             ErrorCode::NotFound => 404,
             ErrorCode::MethodNotAllowed => 405,
             ErrorCode::RequestTimeout => 408,
-            ErrorCode::Conflict | ErrorCode::SetupAlreadyCompleted => 409,
+            // An unknown result is not a 5xx: clients retry those on their own, and the message may
+            // already be on its way.
+            ErrorCode::Conflict
+            | ErrorCode::SetupAlreadyCompleted
+            | ErrorCode::SessionNotConnected
+            | ErrorCode::SessionLoggedOut
+            | ErrorCode::ResultUnknown => 409,
             ErrorCode::LinkInvalid => 410,
             ErrorCode::PayloadTooLarge => 413,
             ErrorCode::UnsupportedMediaType => 415,
             ErrorCode::ValidationError
             | ErrorCode::CapabilityNotSupported
+            | ErrorCode::ProviderAuthFailed
+            | ErrorCode::RecipientUnreachable
+            | ErrorCode::MessageRejected
             | ErrorCode::WeakPassword => 422,
-            ErrorCode::RateLimited | ErrorCode::QuotaExceeded => 429,
+            ErrorCode::RateLimited | ErrorCode::QuotaExceeded | ErrorCode::ProviderRateLimited => {
+                429
+            }
             ErrorCode::InternalError => 500,
-            ErrorCode::ServiceUnavailable => 503,
+            ErrorCode::ServiceUnavailable | ErrorCode::ProviderUnavailable => 503,
+            ErrorCode::ProviderTimeout => 504,
         }
     }
 

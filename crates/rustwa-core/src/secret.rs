@@ -3,7 +3,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, Zeroizing};
 
 /// String rahasia (password, URL database berkredensial, token). `Debug`/`Display` selalu
 /// menampilkan `[REDACTED]`. Serialisasi juga menyamarkan nilai agar dump konfigurasi aman.
@@ -71,6 +71,34 @@ impl<'de> Deserialize<'de> for SecretString {
     }
 }
 
+/// Secret bytes (session keys, provider credentials). Wiped on drop, never printed, and without
+/// any serialization.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SecretBytes(Zeroizing<Vec<u8>>);
+
+impl SecretBytes {
+    pub fn new(value: impl Into<Vec<u8>>) -> Self {
+        Self(Zeroizing::new(value.into()))
+    }
+
+    /// The value itself. Use sparingly and never log it.
+    pub fn expose(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl From<Zeroizing<Vec<u8>>> for SecretBytes {
+    fn from(value: Zeroizing<Vec<u8>>) -> Self {
+        Self(value)
+    }
+}
+
+impl fmt::Debug for SecretBytes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[REDACTED]")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +110,12 @@ mod tests {
         assert_eq!(format!("{s}"), "[REDACTED]");
         assert_eq!(serde_json::to_string(&s).unwrap(), "\"[REDACTED]\"");
         assert_eq!(s.expose(), "postgres://u:hunter2@h/db");
+    }
+
+    #[test]
+    fn secret_bytes_never_print() {
+        let s = SecretBytes::new(*b"hunter2");
+        assert_eq!(format!("{s:?}"), "[REDACTED]");
+        assert_eq!(s.expose(), b"hunter2");
     }
 }

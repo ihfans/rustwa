@@ -1,0 +1,31 @@
+[package]
+name = "rustwa-provider"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Contract test suite for provider implementations. Enable it from dev-dependencies.
+test-support = []
+
+[dependencies]
+rustwa-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+rustwa-provider = { path = ".", features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true

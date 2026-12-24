@@ -148,7 +148,7 @@ sequenceDiagram
 | --- | --- |
 | Dasar | `rustwa-core` (tipe, error, ID), `rustwa-domain`, `rustwa-config`, `rustwa-i18n`, `rustwa-observability` |
 | Data & keamanan | `rustwa-storage` (repository, migrasi, transaksi + `SET LOCAL`), `rustwa-crypto` (envelope encryption), `rustwa-auth`, `rustwa-tenancy` |
-| Provider | `rustwa-provider` (trait, capability), `rustwa-provider-cloud`, `rustwa-provider-web` (feature flag) |
+| Provider | `rustwa-provider` (trait, capability, registry, sandbox, test kontrak), `rustwa-provider-cloud`, `rustwa-provider-web` (feature flag) |
 | Layanan | `rustwa-session`, `rustwa-messaging`, `rustwa-contacts`, `rustwa-campaigns`, `rustwa-scheduler`, `rustwa-automation`, `rustwa-events`, `rustwa-webhooks`, `rustwa-notifications`, `rustwa-jobs`, `rustwa-admin`, `rustwa-licensing`, `rustwa-billing` |
 | HTTP | `rustwa-api` (route, middleware, OpenAPI utoipa) |
 | Binary | `apps/rustwa-server`, `apps/rustwa-cli`, `apps/rustwa-mcp` |

@@ -37,6 +37,7 @@ pub enum IdPrefix {
     LoginSession,
     Passkey,
     Invitation,
+    ProviderAccount,
 }
 
 impl IdPrefix {
@@ -58,6 +59,7 @@ impl IdPrefix {
         IdPrefix::LoginSession,
         IdPrefix::Passkey,
         IdPrefix::Invitation,
+        IdPrefix::ProviderAccount,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -79,6 +81,7 @@ impl IdPrefix {
             IdPrefix::LoginSession => "lgn",
             IdPrefix::Passkey => "psk",
             IdPrefix::Invitation => "inv",
+            IdPrefix::ProviderAccount => "prv",
         }
     }
 

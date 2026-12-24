@@ -66,6 +66,15 @@ fn seed_sql(table: &str) -> &'static str {
              SELECT $3, $1, 'user', $2::text, 'test', 1, h, h
              FROM (SELECT sha256('x'::bytea) AS h) x"
         }
+        "provider_accounts" => {
+            "INSERT INTO provider_accounts (id, tenant_id, provider_type)
+             SELECT $3, $1, 'sandbox' WHERE $2::uuid IS NOT NULL"
+        }
+        "sessions" => {
+            "INSERT INTO sessions (id, tenant_id, provider_account_id, provider_type, name)
+             SELECT $3, $1, id, provider_type, 's' FROM provider_accounts
+             WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
+        }
         other => panic!(
             "table {other} has tenant_id but no seed row here; add one so its isolation is tested"
         ),

@@ -1,7 +1,7 @@
 # ADR-0005: Abstraksi provider WhatsApp dengan capability model dan isolasi provider unofficial
 
-- **Status:** Proposed (detail trait difinalkan di Fase 3)
-- **Tanggal:** 2026-12-22
+- **Status:** Accepted (provisional) - bentuk trait final sejak Fase 3 (2026-12-24)
+- **Tanggal:** 2026-12-22, diperbarui 2026-12-24
 - **Pengambil keputusan:** Tim engineering RustWa
 - **Terkait:** ADR-0001, ADR-0008
 
@@ -27,25 +27,42 @@ RustWa mendukung beberapa jalur koneksi: Cloud API resmi Meta, adapter WhatsApp 
 
 Opsi 1.
 
-- Crate `rustwa-provider`: trait & tipe netral provider, misalnya (sketsa, bukan final):
+- Crate `rustwa-provider`: trait, tipe netral, registry, sandbox, dan test kontrak. Bentuk final (`BoxFuture` = future ter-box, agar trait bisa dipakai sebagai `dyn` tanpa dependensi tambahan):
   ```rust
-  #[async_trait]
-  pub trait ProviderAdapter: Send + Sync {
-      fn provider_type(&self) -> ProviderType;          // cloud_official | web_unofficial | sandbox
-      fn capabilities(&self) -> &CapabilitySet;          // send_text, send_media, templates, groups, reactions,
-                                                         // interactive_buttons, read_receipts, pairing_qr, pairing_code, ...
-      async fn connect(&self, ctx: SessionCtx) -> Result<ConnectionHandle, ProviderError>;
-      async fn send(&self, ctx: SessionCtx, msg: OutboundMessage) -> Result<SubmitResult, ProviderError>;
-      // event masuk dialirkan sebagai ProviderEvent netral → dipetakan ke event standar
+  pub trait Provider: Send + Sync {
+      fn provider_type(&self) -> ProviderType;       // cloud_official | web_unofficial | sandbox
+      fn capabilities(&self) -> CapabilitySet;
+      fn connect(&self, request: ConnectRequest) -> BoxFuture<'_, Result<Connected, ProviderError>>;
+  }                                                  // Connected = Arc<dyn Connection> + EventStream
+
+  pub trait Connection: Send + Sync {
+      fn status(&self) -> ConnectionStatus;
+      fn send<'a>(&'a self, message: &'a OutboundMessage) -> BoxFuture<'a, SendOutcome>;
+      fn disconnect(&self, mode: DisconnectMode) -> BoxFuture<'_, Result<(), ProviderError>>;
   }
+
+  pub enum SendOutcome { Accepted(Accepted), NotSent(ProviderError), Unknown(UnknownOutcome) }
   ```
-- `CapabilitySet` dicek **sebelum** enqueue di layanan aplikasi dan diekspos ke API/dashboard (`GET /v1/sessions/{id}` menyertakan `capabilities`), sehingga UI menyembunyikan fitur tak didukung.
-- `ProviderError` dipetakan ke kode error stabil (`CAPABILITY_NOT_SUPPORTED`, `PROVIDER_TIMEOUT`, `PROVIDER_RATE_LIMITED`, `SESSION_LOGGED_OUT`, `RESULT_UNKNOWN`, …). Status provider dipetakan ke siklus hidup pesan standar RustWa; hasil tak pasti → `UNKNOWN` (tidak retry buta).
-- **Registry** di `rustwa-session`: memilih adapter berdasarkan `provider_type` sesi; provider yang di-kill-switch atau tidak dikompilasi → error eksplisit.
-- Crate terpisah: `rustwa-provider-cloud` (Meta Cloud API), `rustwa-provider-web` (unofficial, `whatsapp-rust`), `rustwa-provider-sandbox` (atau modul di `rustwa-provider` di balik feature `sandbox`).
+- **Hasil kirim bukan `Result`.** `NotSent` hanya bila pesan pasti tidak keluar. Timeout, koneksi putus saat menunggu, atau jawaban tak jelas = `Unknown`, sehingga `?` tidak bisa mengubahnya menjadi gagal atau sukses. `Unknown` tidak pernah di-retry buta; rekonsiliasi lewat `client_ref`/`external_id` pada `DeliveryUpdate`.
+- **Siklus hidup koneksi:** `connect` kembali segera setelah koneksi berjalan sendiri; pairing dan kemajuan datang sebagai event. Koneksi berakhir karena `disconnect`, `CancellationToken`, di-drop, atau pihak lain; semua kirim yang tertunda dijawab, dan aliran event selalu ditutup tepat satu `Closed(alasan)` (dijamin `EventStream`, termasuk bila provider panic). Koneksi tidak dipakai ulang.
+- **Layanan aplikasi hanya memakai `ProviderRegistry` dan `ProviderConnection`.** Keduanya memeriksa isi pesan, capability, dan kill switch sebelum memanggil provider, dan membatasi waktu setiap panggilan. Dengan begitu aturan ini tidak bergantung pada disiplin tiap adapter.
+- **Capability** (nama stabil): `send_text`, `send_media`, `send_location`, `send_contact`, `templates`, `interactive_buttons`, `reactions`, `replies`, `groups`, `receive_messages`, `read_receipts`, `pairing_qr`, `pairing_code`. Fase 4 juga memeriksanya sebelum enqueue dan menampilkannya di API/dashboard.
+- **`ProviderError`** hanya memuat kode, alasan statis, kode angka provider, dan waktu tunggu; tidak ada teks bebas, jadi adapter tidak bisa membocorkan nomor, token, atau respons server. Kelasnya:
+
+  | Kelas | Kode |
+  | --- | --- |
+  | `retryable` | `SESSION_NOT_CONNECTED`, `PROVIDER_RATE_LIMITED`, `PROVIDER_UNAVAILABLE`, `PROVIDER_TIMEOUT` |
+  | `permanent` | `PROVIDER_DISABLED`, `CAPABILITY_NOT_SUPPORTED`, `VALIDATION_ERROR`, `SESSION_LOGGED_OUT`, `PROVIDER_AUTH_FAILED`, `MESSAGE_REJECTED`, `RECIPIENT_UNREACHABLE` |
+  | `unknown` | `RESULT_UNKNOWN` (HTTP 409, bukan 5xx, karena banyak klien otomatis mengulang 5xx) |
+
+- **Kill switch:** trait `ProviderSwitch` ditanya saat connect dan saat setiap send, dengan tipe provider, tenant, dan sesi. Status yang tidak terbaca dianggap mati (retryable). Mematikan switch tidak menutup koneksi yang sudah terbuka; itu tugas supervisor sesi. Penyimpanan switch (global, tenant, region) menyusul.
+- **Diagnostik** hanya berisi enum dan penghitung, aman ditampilkan. Data pribadi, isi pesan, data pairing, dan kredensial dibungkus tipe yang `Debug`-nya `[REDACTED]`.
+- **Media** diserahkan sebagai byte, tidak pernah sebagai URL, agar provider tidak menjadi jalur SSRF.
+- **Sandbox** adalah modul di `rustwa-provider` (tanpa dependensi tambahan), dan hanya aktif bila didaftarkan ke registry. Skenario dipicu nomor `+999...` yang didokumentasikan di modulnya; hasilnya deterministik.
+- Registry ada di `rustwa-provider`, bukan `rustwa-session`: ia tidak butuh database. `rustwa-session` memuat repository `provider_accounts` dan `sessions`.
+- Crate terpisah: `rustwa-provider-cloud` (Meta Cloud API), `rustwa-provider-web` (unofficial, `whatsapp-rust`).
 - `rustwa-provider-web` hanya ter-link bila feature Cargo `provider-web` di `apps/rustwa-server` aktif. Tipe dari `whatsapp-rust` **tidak boleh** muncul di API publik crate lain (adapter menerjemahkan ke tipe netral).
-- Penyimpanan state sesi provider (mis. kunci Signal untuk unofficial) lewat trait storage milik RustWa yang mengenkripsi dengan DEK tenant (ADR-0004), bukan file SQLite bawaan pustaka.
-- Kill switch: flag global (Super Admin) + per tenant + per region (Cloud) dicek saat connect dan saat send.
+- Penyimpanan state sesi provider (mis. kunci Signal untuk unofficial) lewat trait storage milik RustWa yang mengenkripsi dengan DEK tenant (ADR-0004), bukan file SQLite bawaan pustaka. Kredensial kecil lewat event `CredentialsUpdated`.
 
 ### Konsekuensi
 
@@ -56,7 +73,7 @@ Opsi 1.
 
 ### Konfirmasi
 
-- Provider sandbox lulus test kontrak yang sama dengan provider nyata (test suite kontrak bersama).
+- Setiap provider menjalankan `rustwa_provider::contract::run` (feature `test-support`). Sandbox dan satu provider kecil yang hanya ada di test sudah lulus, dengan kode aplikasi yang sama; varian yang sengaja dirusak terbukti ditolak.
 - CI membangun `rustwa-server` dengan dan tanpa feature `provider-web`; `cargo tree` tanpa feature tidak memuat `whatsapp-rust`.
 - Test: capability tidak didukung → HTTP 422/400 dengan `CAPABILITY_NOT_SUPPORTED`.
 
