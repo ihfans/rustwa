@@ -101,7 +101,8 @@
     "waitSeconds_one": "Try again in {{count}} second.",
     "waitSeconds_other": "Try again in {{count}} seconds.",
     "sessionExpired": "Your session has ended. Sign in again to continue.",
-    "methodsNotAvailable": "Password reset by email and single sign-on are not available yet."
+    "methodsNotAvailable": "Single sign-on is not available yet.",
+    "forgot": "Forgot your password?"
   },
   "setup": {
     "title": "Initial setup",
@@ -163,7 +164,11 @@
     "lastOwner": "This is the last owner. Make someone else an owner first.",
     "lastPasskey": "Platform staff need at least one passkey. Add another one first.",
     "ownSecondFactorMissing": "Set up two-step sign-in for yourself before requiring it.",
-    "ownAddressNotIncluded": "This would lock you out: your own address is not in the list."
+    "ownAddressNotIncluded": "This would lock you out: your own address is not in the list.",
+    "mailNotConfigured": "This instance cannot send email. Ask your administrator for a reset link.",
+    "alreadyMember": "This person is already in the workspace.",
+    "alreadyInvited": "This address already has an open invitation. Send it again from the list.",
+    "accountExists": "An account with this address exists already. Sign in to accept the invitation."
   },
   "notFound": {
     "title": "Page not found",
@@ -232,7 +237,6 @@
   },
   "users": {
     "description": "People who can access this workspace.",
-    "invitesNotAvailable": "Inviting people by email is not available yet.",
     "empty": "No users in this workspace.",
     "name": "Name",
     "role": "Role",
@@ -485,5 +489,57 @@
     "networks": "Allowed networks",
     "networksHint": "Addresses or ranges such as 203.0.113.0/24, also for API keys. Leave empty to allow any.",
     "saved": "Security settings saved."
+  },
+  "links": {
+    "unusableTitle": "This link does not work"
+  },
+  "passwordReset": {
+    "forgotTitle": "Forgot your password?",
+    "forgotDescription": "Enter your email address and we send you a link for a new password.",
+    "send": "Send link",
+    "sent": "If {{email}} has an account, a link is on its way. It works once, for 1 hour. Check your spam folder too.",
+    "backToLogin": "Back to sign in",
+    "title": "Choose a new password",
+    "description": "You will be signed out on all devices. Two-step sign-in stays as it is.",
+    "submit": "Save new password",
+    "doneTitle": "Password changed",
+    "doneDescription": "Sign in with your new password.",
+    "linkUnusable": "It was already used, has expired, or the page was reloaded. Open the link from the email again, or request another one.",
+    "requestAnother": "Request a new link"
+  },
+  "invite": {
+    "title": "Join {{tenant}}",
+    "description": "{{name}} invited you with the role {{role}}.",
+    "linkUnusable": "It was already used, has expired, was withdrawn, or the page was reloaded. Open the link again, or ask for a new invitation.",
+    "failed": "You have not joined yet",
+    "signInFirst": "The invitation is for {{email}}. Sign in with that account to join.",
+    "otherAccount": "The invitation is for {{invited}}, but you are signed in as {{current}}.",
+    "switchAccount": "Sign out and continue",
+    "joinAs": "You are signed in as {{email}}.",
+    "join": "Join workspace",
+    "createAccount": "Create account and join"
+  },
+  "invitations": {
+    "title": "Open invitations",
+    "invite": "Invite someone",
+    "inviteDescription": "The person gets a link that works once, for 7 days.",
+    "send": "Send invitation",
+    "sent": "The invitation for {{email}} is on its way.",
+    "empty": "No open invitations.",
+    "invitedBy": "Invited by",
+    "senderGone": "No longer here. Send it again to make the link work.",
+    "expires": "Valid until",
+    "expired": "Expired",
+    "resend": "Send again",
+    "resendTo": "Send the invitation for {{email}} again",
+    "resendDescription": "The person gets a new link for 7 days. The previous link stops working.",
+    "revoke": "Withdraw",
+    "revokeFor": "Withdraw the invitation for {{email}}",
+    "revokeDescription": "The link stops working right away.",
+    "ownerOnly": "Only an owner can change this invitation",
+    "linkTitle": "Invitation link for {{email}}",
+    "linkDescription": "This instance cannot send email, so pass this link on yourself. Whoever has it can join. It is shown only once.",
+    "link": "Invitation link",
+    "linkDone": "I have passed it on"
   }
 }

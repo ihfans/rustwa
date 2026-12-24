@@ -24,13 +24,13 @@ import {
   tenantKeys,
   updateMemberRole,
 } from "@/lib/tenant-api";
+import { Invitations } from "@/pages/user-invitations";
 
 export function UsersPage() {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title={t("nav.users")} description={t("users.description")} />
-      <Alert>{t("users.invitesNotAvailable")}</Alert>
       <RequireTenant>
         {(me, tenant) => <MemberList key={tenant.id} me={me} tenant={tenant} />}
       </RequireTenant>
@@ -139,6 +139,7 @@ function MemberList({ me, tenant }: { me: Me; tenant: NonNullable<Me["tenant"]> 
           </Table>
         )}
       </PagedList>
+      {canManage ? <Invitations tenantId={tenant.id} isOwner={isOwner} /> : null}
       {dialog?.kind === "role" ? (
         <RoleDialog
           member={dialog.member}

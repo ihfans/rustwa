@@ -7,8 +7,12 @@ export function errorMessage(error: unknown, t: ReturnType<typeof useTranslation
     if (error.code === CLIENT_ERROR_CODES.network) return t("errors.network");
     if (error.code === CLIENT_ERROR_CODES.invalidResponse) return t("errors.invalidResponse");
     if (error.code.startsWith("HTTP_")) return t("errors.http", { status: error.status });
+    const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+    if (reason === "mail_not_configured") return t("errors.mailNotConfigured");
     if (error.code === "CONFLICT") {
-      const reason = (error.details as { reason?: unknown } | null | undefined)?.reason;
+      if (reason === "already_member") return t("errors.alreadyMember");
+      if (reason === "already_invited") return t("errors.alreadyInvited");
+      if (reason === "account_exists") return t("errors.accountExists");
       if (reason === "last_owner") return t("errors.lastOwner");
       if (reason === "last_passkey") return t("errors.lastPasskey");
       if (reason === "own_second_factor_missing") return t("errors.ownSecondFactorMissing");

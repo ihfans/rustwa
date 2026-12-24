@@ -11,6 +11,22 @@ export interface Member {
   created_at: string;
 }
 
+export interface Invitation {
+  id: string;
+  email: string;
+  role: string;
+  /** Null when the sender left; the link works again after a resend. */
+  invited_by: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface SentInvitation {
+  invitation: Invitation;
+  /** Only without a mail server: the link to hand over, shown once. */
+  accept_url: string | null;
+}
+
 export interface ApiKey {
   id: string;
   name: string;
@@ -65,6 +81,7 @@ export interface AuditEntry {
 export const tenantKeys = {
   all: (tenantId: string) => ["tenant", tenantId] as const,
   users: (tenantId: string) => ["tenant", tenantId, "users"] as const,
+  invitations: (tenantId: string) => ["tenant", tenantId, "invitations"] as const,
   apiKeys: (tenantId: string) => ["tenant", tenantId, "api-keys"] as const,
   audit: (tenantId: string) => ["tenant", tenantId, "audit"] as const,
   security: (tenantId: string) => ["tenant", tenantId, "security"] as const,
@@ -83,6 +100,33 @@ export async function removeMember(userId: string): Promise<MemberRemoval> {
     method: "DELETE",
   });
   return res.data;
+}
+
+export function fetchInvitations(
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<Page<Invitation>> {
+  return fetchPage(withQuery("/v1/users/invitations", { cursor }), signal);
+}
+
+export async function inviteMember(input: {
+  email: string;
+  role: string;
+}): Promise<SentInvitation> {
+  const res = await apiRequest<SentInvitation>("/v1/users/invite", { method: "POST", body: input });
+  return res.data;
+}
+
+export async function resendInvitation(id: string): Promise<SentInvitation> {
+  const res = await apiRequest<SentInvitation>(
+    `/v1/users/invitations/${encodeURIComponent(id)}/resend`,
+    { method: "POST" },
+  );
+  return res.data;
+}
+
+export async function revokeInvitation(id: string): Promise<void> {
+  await apiRequest(`/v1/users/invitations/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 export function fetchApiKeys(cursor: string | null, signal?: AbortSignal): Promise<Page<ApiKey>> {

@@ -176,6 +176,12 @@ export function LoginPage() {
             <ErrorDetails error={action.error} title={t("login.failed")} />
           ) : null}
         </form>
+        <Link
+          to="/forgot-password"
+          className="mt-4 block text-center text-sm font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {t("login.forgot")}
+        </Link>
         <p className="mt-6 text-center text-xs text-muted-foreground">
           {t("login.methodsNotAvailable")}
         </p>

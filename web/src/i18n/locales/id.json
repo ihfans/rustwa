@@ -101,7 +101,8 @@
     "waitSeconds_one": "Coba lagi dalam {{count}} detik.",
     "waitSeconds_other": "Coba lagi dalam {{count}} detik.",
     "sessionExpired": "Sesi Anda telah berakhir. Masuk kembali untuk melanjutkan.",
-    "methodsNotAvailable": "Reset kata sandi lewat email dan single sign-on belum tersedia."
+    "methodsNotAvailable": "Single sign-on belum tersedia.",
+    "forgot": "Lupa kata sandi?"
   },
   "setup": {
     "title": "Setup awal",
@@ -163,7 +164,11 @@
     "lastOwner": "Ini pemilik terakhir. Jadikan orang lain sebagai pemilik terlebih dahulu.",
     "lastPasskey": "Staf platform wajib punya minimal satu passkey. Tambahkan yang lain terlebih dahulu.",
     "ownSecondFactorMissing": "Aktifkan masuk dua langkah untuk diri sendiri sebelum mewajibkannya.",
-    "ownAddressNotIncluded": "Ini akan mengunci Anda: alamat Anda sendiri tidak ada dalam daftar."
+    "ownAddressNotIncluded": "Ini akan mengunci Anda: alamat Anda sendiri tidak ada dalam daftar.",
+    "mailNotConfigured": "Instance ini tidak dapat mengirim email. Minta tautan reset kepada administrator Anda.",
+    "alreadyMember": "Orang ini sudah ada di ruang kerja.",
+    "alreadyInvited": "Alamat ini sudah punya undangan terbuka. Kirim ulang dari daftar.",
+    "accountExists": "Akun dengan alamat ini sudah ada. Masuk untuk menerima undangan."
   },
   "notFound": {
     "title": "Halaman tidak ditemukan",
@@ -232,7 +237,6 @@
   },
   "users": {
     "description": "Orang yang dapat mengakses ruang kerja ini.",
-    "invitesNotAvailable": "Mengundang orang lewat email belum tersedia.",
     "empty": "Tidak ada pengguna di ruang kerja ini.",
     "name": "Nama",
     "role": "Peran",
@@ -485,5 +489,57 @@
     "networks": "Jaringan yang diizinkan",
     "networksHint": "Alamat atau rentang seperti 203.0.113.0/24, berlaku juga untuk API key. Kosongkan untuk mengizinkan semua.",
     "saved": "Pengaturan keamanan disimpan."
+  },
+  "links": {
+    "unusableTitle": "Tautan ini tidak berfungsi"
+  },
+  "passwordReset": {
+    "forgotTitle": "Lupa kata sandi?",
+    "forgotDescription": "Masukkan alamat email Anda, kami kirimkan tautan untuk membuat kata sandi baru.",
+    "send": "Kirim tautan",
+    "sent": "Jika {{email}} punya akun, tautan sedang dikirim. Tautan berlaku sekali, selama 1 jam. Periksa juga folder spam.",
+    "backToLogin": "Kembali ke halaman masuk",
+    "title": "Buat kata sandi baru",
+    "description": "Anda akan keluar dari semua perangkat. Masuk dua langkah tetap berlaku.",
+    "submit": "Simpan kata sandi baru",
+    "doneTitle": "Kata sandi telah diganti",
+    "doneDescription": "Masuk dengan kata sandi baru Anda.",
+    "linkUnusable": "Tautan sudah dipakai, kedaluwarsa, atau halaman dimuat ulang. Buka lagi tautan dari email, atau minta yang baru.",
+    "requestAnother": "Minta tautan baru"
+  },
+  "invite": {
+    "title": "Gabung ke {{tenant}}",
+    "description": "{{name}} mengundang Anda dengan peran {{role}}.",
+    "linkUnusable": "Tautan sudah dipakai, kedaluwarsa, ditarik, atau halaman dimuat ulang. Buka lagi tautannya, atau minta undangan baru.",
+    "failed": "Anda belum bergabung",
+    "signInFirst": "Undangan ini untuk {{email}}. Masuk dengan akun itu untuk bergabung.",
+    "otherAccount": "Undangan ini untuk {{invited}}, tetapi Anda masuk sebagai {{current}}.",
+    "switchAccount": "Keluar dan lanjutkan",
+    "joinAs": "Anda masuk sebagai {{email}}.",
+    "join": "Gabung ke ruang kerja",
+    "createAccount": "Buat akun dan bergabung"
+  },
+  "invitations": {
+    "title": "Undangan terbuka",
+    "invite": "Undang orang",
+    "inviteDescription": "Orang tersebut mendapat tautan yang berlaku sekali, selama 7 hari.",
+    "send": "Kirim undangan",
+    "sent": "Undangan untuk {{email}} sedang dikirim.",
+    "empty": "Tidak ada undangan terbuka.",
+    "invitedBy": "Diundang oleh",
+    "senderGone": "Sudah tidak di sini. Kirim ulang agar tautan berfungsi.",
+    "expires": "Berlaku sampai",
+    "expired": "Kedaluwarsa",
+    "resend": "Kirim ulang",
+    "resendTo": "Kirim ulang undangan untuk {{email}}",
+    "resendDescription": "Orang tersebut mendapat tautan baru untuk 7 hari. Tautan sebelumnya tidak berfungsi lagi.",
+    "revoke": "Tarik",
+    "revokeFor": "Tarik undangan untuk {{email}}",
+    "revokeDescription": "Tautan langsung tidak berfungsi.",
+    "ownerOnly": "Hanya pemilik yang dapat mengubah undangan ini",
+    "linkTitle": "Tautan undangan untuk {{email}}",
+    "linkDescription": "Instance ini tidak dapat mengirim email, jadi teruskan sendiri tautan ini. Siapa pun yang memilikinya dapat bergabung. Tautan hanya ditampilkan sekali.",
+    "link": "Tautan undangan",
+    "linkDone": "Sudah saya teruskan"
   }
 }

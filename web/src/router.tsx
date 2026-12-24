@@ -15,13 +15,16 @@ import { ComingSoon } from "@/components/coming-soon";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
 import { PublicLayout } from "@/components/layout/public-layout";
 import { RouteError } from "@/components/route-error";
+import { captureLinkToken } from "@/lib/link-token";
 import { validateLoginSearch } from "@/lib/redirect";
 import { hasActiveSession, requirePlatformRole, requireSession } from "@/lib/session";
 import { ApiKeysPage } from "@/pages/api-keys";
 import { AuditPage } from "@/pages/audit";
 import { HomePage } from "@/pages/home";
+import { InvitePage } from "@/pages/invite";
 import { LoginPage } from "@/pages/login";
 import { NotFoundPage } from "@/pages/not-found";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/password-reset";
 import { SettingsPage } from "@/pages/settings";
 import { SetupPage } from "@/pages/setup";
 import { StatusPage } from "@/pages/status";
@@ -33,6 +36,7 @@ import { UsersPage } from "@/pages/users";
  *
  *   /                      tenant dashboard (DashboardLayout), needs a login
  *   /login /setup /status  public pages (PublicLayout)
+ *   /forgot-password /reset-password /invite  public pages for emailed links
  *   /admin/*               Super Admin panel - lazy-loaded, needs a platform role
  *
  * Guards only decide what to show; the server authorizes every request.
@@ -136,6 +140,26 @@ const setupRoute = createRoute({
   path: "setup",
   component: SetupPage,
 });
+const forgotPasswordRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "forgot-password",
+  component: ForgotPasswordPage,
+});
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "reset-password",
+  beforeLoad: ({ location }) => captureLinkToken("/reset-password", location.hash),
+  component: ResetPasswordPage,
+});
+const inviteRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "invite",
+  beforeLoad: async ({ context, location }) => {
+    captureLinkToken("/invite", location.hash);
+    return { signedIn: await hasActiveSession(context.queryClient) };
+  },
+  component: InvitePage,
+});
 const statusRoute = createRoute({
   getParentRoute: () => publicRoute,
   path: "status",
@@ -173,7 +197,14 @@ const adminChildren = [
 
 export const routeTree = rootRoute.addChildren([
   dashboardRoute.addChildren([...dashboardChildren]),
-  publicRoute.addChildren([loginRoute, setupRoute, statusRoute]),
+  publicRoute.addChildren([
+    loginRoute,
+    setupRoute,
+    forgotPasswordRoute,
+    resetPasswordRoute,
+    inviteRoute,
+    statusRoute,
+  ]),
   adminRoute.addChildren([...adminChildren]),
 ]);
 

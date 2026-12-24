@@ -1,5 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { dropLinkToken } from "@/lib/link-token";
 import { mockFetch } from "./fetch";
 import { renderAt } from "./render";
 import { makeMe } from "./session";
@@ -34,6 +35,18 @@ describe("by:sumberdev badge is rendered on every required surface", () => {
   it("login page", async () => {
     await renderAt("/login");
     await screen.findByRole("heading", { name: "Sign in" });
+    await expectBadge();
+  });
+
+  it.each([
+    ["/forgot-password", "Forgot your password?"],
+    ["/reset-password#token=rwlink_a", "Choose a new password"],
+    ["/reset-password", "This link does not work"],
+    ["/invite", "This link does not work"],
+  ])("page for emailed links: %s", async (path, heading) => {
+    dropLinkToken("/reset-password");
+    await renderAt(path);
+    await screen.findByRole("heading", { name: heading });
     await expectBadge();
   });
 

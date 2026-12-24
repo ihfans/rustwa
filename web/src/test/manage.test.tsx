@@ -173,8 +173,10 @@ describe("users", () => {
     mockFetch({ "GET /v1/users": () => ok(list) });
     await renderAt("/users", { me: makeMe({ permissions: [] }) });
     expect(await screen.findByText("Adam")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Change role|Remove/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/Inviting people by email is not available yet/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Change role|Remove|Invite/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Open invitations" })).not.toBeInTheDocument();
   });
 
   it("lets a non-owner admin manage others but not owners or the owner role", async () => {
