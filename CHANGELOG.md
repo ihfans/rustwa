@@ -29,7 +29,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `RUSTWA_ADMIN_BIND` and `RUSTWA_ADMIN_URL`: serve `/admin/v1` and `/metrics` on a separate listener only.
 - Master key rotation without downtime: `RUSTWA_SECONDARY_MASTER_KEY_FILE`, `rustwa-server keys status` and `rustwa-server keys rewrap`. Steps are in `docs/security/key-management.md`.
 - The worker signs the end of each audit log on a schedule (`RUSTWA_AUDIT_CHECKPOINT_INTERVAL_SECS`, hourly by default).
-- Provider abstraction (`rustwa-provider`): capability model, registry, error classes that separate "failed" from "unknown", a contract test suite and a sandbox provider. Storage for provider accounts and WhatsApp sessions with encrypted credentials (`rustwa-session`). Neither has API endpoints yet.
+- Provider abstraction (`rustwa-provider`): capability model, registry, error classes that separate "failed" from "unknown", a contract test suite and a sandbox provider. Storage for provider accounts and WhatsApp sessions with encrypted credentials (`rustwa-session`).
+- WhatsApp sessions: `/v1/sessions` to create, list, rename and delete, and `connect`, `disconnect` (optionally unlinking the phone), `restart`, `status`, `qr` and `pairing-code` for each session. Works with API keys. Only the sandbox provider is available so far.
+- Session supervisor in the worker: database leases with fencing, reconnect with backoff, takeover of sessions from a worker that disappeared, and a clean handover on shutdown. `RUSTWA_WORKER_MAX_SESSIONS` limits the sessions per worker.
+- Durable `events` log. Every change of a session status is recorded in the same transaction. There is no endpoint to read it yet.
+- Tenant quota `max_sessions`.
+- `RUSTWA_PROVIDER_SANDBOX_ENABLED`: the sandbox is on by default, except in production.
 
 ### Changed
 

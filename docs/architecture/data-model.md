@@ -160,7 +160,7 @@ erDiagram
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
 | `provider_accounts` | 🔒 | `provider_type` (`cloud_official`/`web_unofficial`/`sandbox`), `external_account_id`, `encrypted_credentials` 🔐, `credentials_key_id`, `status` (`active`/`credentials_invalid`/`disabled`), `metadata` (tanpa rahasia), `deleted_at` | (`tenant_id`, `provider_type`, `id`); unique (`tenant_id`, `id`, `provider_type`); unique parsial (`tenant_id`, `provider_type`, `external_account_id`) |
-| `sessions` | 🔒 | `provider_account_id`, `provider_type`, `name`, `phone_number`, `status` (13 status, huruf besar), `encrypted_session_reference` 🔐, `session_reference_key_id`, `lease_owner`, `lease_expires_at`, `lease_epoch` (fencing), `last_connected_at`, `last_disconnected_at`, `deleted_at` | (`tenant_id`, `status`); (`tenant_id`, `provider_account_id`); FK (`tenant_id`, `provider_account_id`, `provider_type`); unique (`tenant_id`, `id`) |
+| `sessions` | 🔒 | `provider_account_id`, `provider_type`, `name`, `phone_number`, `status` (13 status, huruf besar), `encrypted_session_reference` 🔐, `session_reference_key_id`, `lease_owner`, `lease_expires_at`, `lease_epoch` (fencing), `desired_state` + `generation` + `logout_requested` (perintah API), `pairing_method`, `pairing_phone`, `encrypted_pairing` 🔐 (QR/kode, hitungan detik), `last_error_code`, `last_error_reason`, `retry_count`, `next_retry_at`, `last_connected_at`, `last_disconnected_at`, `deleted_at` | (`tenant_id`, `status`); (`tenant_id`, `provider_account_id`); FK (`tenant_id`, `provider_account_id`, `provider_type`); unique (`tenant_id`, `id`) |
 | `feature_flags` | - (scope global/plan/tenant) | `key`, `scope`, `scope_id`, `value` | PK (`key`, `scope`, `scope_id`) - termasuk **kill switch** provider unofficial. Belum dimigrasi |
 
 Catatan Fase 3:
@@ -168,7 +168,7 @@ Catatan Fase 3:
 - FK komposit menjamin sesi hanya menunjuk akun tenant yang sama dengan provider yang sama, dan kolom `*_key_id` hanya menunjuk DEK tenant yang sama (`encryption_keys` mendapat unique (`tenant_id`, `id`)).
 - Ciphertext memuat versi format, algoritma, dan `key_id`; kolom `*_key_id` mengulang `key_id` supaya baris mudah dicari saat rotasi DEK. Versi DEK ada di `encryption_keys.version`.
 - Penghapusan bersifat soft-delete, tetapi rahasianya langsung dikosongkan (dipaksa CHECK). Akun yang masih dipakai sesi dan sesi dengan lease aktif tidak bisa dihapus.
-- Indeks untuk pengambilalihan lease lintas tenant dibuat bersama supervisor sesi di Fase 4, sesuai bentuk query-nya.
+- `sessions_claim_idx` melayani pencarian lintas tenant oleh supervisor: sesi yang harus dibuka dan lease yang ditinggalkan.
 
 ## Fase 4 - Pesan, event, webhook, pemakaian
 
@@ -177,7 +177,7 @@ Catatan Fase 3:
 | `conversations` | 🔒 | `session_id`, `contact_id`, `external_conversation_id`, `status`, `assigned_user_id`, `last_message_at` | (`tenant_id`, `session_id`, `last_message_at`) |
 | `messages` | 🔒 | `session_id`, `provider`, `external_message_id`, `conversation_id`, `contact_id`, `campaign_id`, `campaign_recipient_id`, `direction`, `message_type`, `recipient`, `sender`, `payload` (🔐 opsional per tenant), `status`, `error_code`, `idempotency_key`, `sent_at`, `delivered_at`, `read_at` | unique (`tenant_id`, `idempotency_key`) parsial; (`tenant_id`, `session_id`, `external_message_id`); (`tenant_id`, `created_at`). Partisi bulanan bila volume menuntut. |
 | `message_attempts` | 🔒 | `message_id`, `attempt_number`, `provider_response` (dibatasi, tanpa secret), `status` | (`tenant_id`, `message_id`) |
-| `events` | 🔒 | `session_id`, `event_type`, `event_version`, `payload`, `occurred_at` | (`tenant_id`, `id`) untuk cursor SSE `Last-Event-ID`; retensi |
+| `events` (sudah dimigrasi) | 🔒 | `seq` (urutan sisip), `session_id`, `event_type`, `event_version`, `payload` (tanpa secret), `occurred_at` | unique (`tenant_id`, `seq`); (`tenant_id`, `session_id`, `seq`). Urutan pasti hanya di dalam satu sesi; antar sesi `seq` kecil bisa baru terlihat belakangan, penting untuk cursor SSE. Retensi belum ada |
 | `webhooks` | 🔒 | `url`, `encrypted_secret` 🔐, `subscribed_events`, `enabled`, `failure_streak` | (`tenant_id`, `enabled`) |
 | `webhook_deliveries` | 🔒 | `webhook_id`, `event_id`, `status`, `attempt_count`, `response_code`, `latency_ms`, `next_attempt_at` | (`tenant_id`, `webhook_id`, `created_at`); (`next_attempt_at`) |
 | `usage_records` | 🔒 | `metric`, `quantity`, `period_start`, `period_end` | (`tenant_id`, `metric`, `period_start`) |
@@ -359,6 +359,7 @@ erDiagram
 | --- | --- |
 | `user_totp.secret_encrypted` | 🔐 DEK platform |
 | `provider_accounts.encrypted_credentials` | 🔐 DEK tenant - tidak bisa diekspor |
+| `sessions.encrypted_pairing` | 🔐 DEK tenant - hanya lewat `/qr` dan `/pairing-code` untuk pemegang `session.connect`, hilang begitu pairing selesai |
 | `sessions.encrypted_session_reference`, `provider_web_store.value` | 🔐 DEK tenant - tidak bisa diekspor, dekripsi hanya di worker pemegang lease |
 | `webhooks.encrypted_secret` | 🔐 DEK tenant |
 | `notification_channels.config_encrypted`, `sso_connections.config_encrypted`, `audit_streams.config_encrypted` | 🔐 DEK tenant |

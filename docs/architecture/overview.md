@@ -76,9 +76,20 @@ Mode juga bisa diatur lewat konfigurasi `RUSTWA_MODE=all|api|worker` (`rustwa-co
 Semua instance berbagi PostgreSQL. Koordinasi:
 
 - **Antrian job**: `FOR UPDATE SKIP LOCKED` + lease/visibility timeout (ADR-0002).
-- **Lease sesi**: `sessions.lease_owner` + `lease_expires_at`; satu sesi WhatsApp = satu worker pemilik; lease diperpanjang berkala dan diambil alih bila pemilik mati.
+- **Lease sesi**: `sessions.lease_owner` + `lease_expires_at`; satu sesi WhatsApp = satu worker pemilik; lease diperpanjang berkala dan diambil alih bila pemilik mati. Lihat "Siklus sesi WhatsApp".
 - **Event real-time antar instance**: event dipersist di tabel `events`; `LISTEN/NOTIFY` membangunkan instance `api` yang melayani SSE (cursor `Last-Event-ID`).
 - **Graceful shutdown** (SIGTERM/SIGINT): berhenti menerima request/job baru, selesaikan yang berjalan dalam batas waktu, lepaskan lease.
+
+## Siklus sesi WhatsApp
+
+API tidak pernah membuka koneksi. Ia hanya mencatat perintah di baris `sessions` (`desired_state` dan `generation` yang selalu naik) lalu mengirim `NOTIFY rustwa_sessions`. Supervisor di setiap proses worker (`rustwa-session`) yang menjalankannya:
+
+1. **Ambil lease** untuk sesi yang `running` dan sudah waktunya, atau yang ditinggal worker mati. `lease_epoch` naik setiap kali pemilik berganti.
+2. **Satu task per sesi, satu percobaan per task.** Task membuka koneksi, menyimpan apa yang dilaporkan provider, dan memperpanjang lease (30 detik, tiap 10 detik). Panic hanya mengakhiri percobaan itu.
+3. **Fencing**: setiap tulisan mengunci baris sesi dan mencocokkan pemilik + epoch. Worker yang gagal memperpanjang lease menutup koneksinya sebelum lease habis.
+4. **Akhir percobaan** dicatat bersama pelepasan lease: `DISCONNECTED` dengan `next_retry_at` (backoff 2 detik sampai 10 menit, 30 kali berturut-turut, lalu `FAILED`), atau berhenti bila butuh tindakan orang (`AUTHENTICATION_REQUIRED`, `BANNED_OR_LOGGED_OUT`). Perintah API yang lebih baru (`generation` berbeda) selalu menang atas hasil lama.
+
+Kill switch provider dan penangguhan tenant menutup koneksi paling lambat pada perpanjangan lease berikutnya dan tidak dihitung sebagai kegagalan. Setiap perubahan status divalidasi state machine dan menulis satu baris `events` dalam transaksi yang sama. QR dan pairing code lewat database dalam bentuk terenkripsi (DEK tenant), berlaku hitungan detik, dan dihapus begitu pairing selesai.
 
 ## Alur pesan keluar (API → provider → status)
 

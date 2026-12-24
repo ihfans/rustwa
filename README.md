@@ -47,10 +47,11 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 | Identity | Passkeys (required for platform admins), authenticator apps (TOTP), recovery codes | ✅ |
 | Identity | Workspace security policy: require two-step sign-in, idle timeout, session length, IP allowlist | ✅ |
 | Identity | Email invitations, password reset, notices for new sign-ins and security changes | ✅ |
-| Identity | Per-tenant quotas (members and API keys so far; messaging quotas follow with messaging) | 🚧 |
-| Security | Envelope encryption for authenticator secrets (in use), provider credentials and session keys (storage ready, used once messaging lands) | 🚧 |
+| Identity | Per-tenant quotas (members, API keys and WhatsApp sessions so far; message quotas follow with messaging) | 🚧 |
+| Security | Envelope encryption for authenticator secrets, session keys and pairing data | ✅ |
 | Security | Master key rotation without downtime (`rustwa-server keys rewrap`) | ✅ |
-| Messaging | Provider abstraction, capability model and sandbox provider (library level; API and dashboard follow with messaging) | ✅ |
+| Messaging | Provider abstraction, capability model and sandbox provider | ✅ |
+| Messaging | WhatsApp sessions over the REST API: QR and code pairing, automatic reconnect, crash-safe takeover between workers (sandbox provider only so far; dashboard page follows) | 🚧 |
 | Messaging | Send/receive messages, real-time events (SSE/WebSocket), signed webhooks | 🗓 |
 | Providers | Official WhatsApp Cloud API (Meta WhatsApp Business Platform) | 🗓 |
 | Providers | WhatsApp Web multi-device (unofficial, isolated behind a feature flag) | 🗓 |
@@ -123,7 +124,7 @@ RustWa is a **modular monolith**: a Cargo workspace of focused crates compiled i
 | 1 | Core foundation (server, config, PostgreSQL + migrations, job queue, dashboard shell, i18n, Docker, CI) | ✅ |
 | 2 | Identity & multi-tenancy (auth, passkeys, API keys, RBAC, RLS, audit log, encryption) | 🚧 |
 | 3 | Provider abstraction + sandbox provider | ✅ |
-| 4 | Messages, events & webhooks | 🗓 |
+| 4 | Sessions, messages, events & webhooks | 🚧 |
 | 5 | Unofficial WhatsApp Web provider (isolated, feature-flagged) | 🗓 |
 | 6 | Contacts, campaigns & history → **MVP** | 🗓 |
 | 7 | Official WhatsApp Cloud API provider | 🗓 |

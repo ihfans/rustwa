@@ -55,7 +55,7 @@ Opsi 1.
   | `permanent` | `PROVIDER_DISABLED`, `CAPABILITY_NOT_SUPPORTED`, `VALIDATION_ERROR`, `SESSION_LOGGED_OUT`, `PROVIDER_AUTH_FAILED`, `MESSAGE_REJECTED`, `RECIPIENT_UNREACHABLE` |
   | `unknown` | `RESULT_UNKNOWN` (HTTP 409, bukan 5xx, karena banyak klien otomatis mengulang 5xx) |
 
-- **Kill switch:** trait `ProviderSwitch` ditanya saat connect dan saat setiap send, dengan tipe provider, tenant, dan sesi. Status yang tidak terbaca dianggap mati (retryable). Mematikan switch tidak menutup koneksi yang sudah terbuka; itu tugas supervisor sesi. Penyimpanan switch (global, tenant, region) menyusul.
+- **Kill switch:** trait `ProviderSwitch` ditanya saat connect dan saat setiap send, dengan tipe provider, tenant, dan sesi. Status yang tidak terbaca dianggap mati (retryable). Mematikan switch tidak menutup koneksi yang sudah terbuka; itu dilakukan supervisor sesi pada perpanjangan lease berikutnya. Penyimpanan switch (global, tenant, region) menyusul.
 - **Diagnostik** hanya berisi enum dan penghitung, aman ditampilkan. Data pribadi, isi pesan, data pairing, dan kredensial dibungkus tipe yang `Debug`-nya `[REDACTED]`.
 - **Media** diserahkan sebagai byte, tidak pernah sebagai URL, agar provider tidak menjadi jalur SSRF.
 - **Sandbox** adalah modul di `rustwa-provider` (tanpa dependensi tambahan), dan hanya aktif bila didaftarkan ke registry. Skenario dipicu nomor `+999...` yang didokumentasikan di modulnya; hasilnya deterministik.

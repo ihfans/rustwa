@@ -102,11 +102,11 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-SES-1 | T | Dua worker memegang sesi yang sama → kunci Signal korup / pesan ganda | S/T | Lease DB dengan fencing token, perpanjangan berkala, ambil alih hanya setelah kedaluwarsa. Kolom lease dan `lease_epoch` ada; penegakannya di supervisor sesi (rencana) |
-| T-SES-2 | I | QR/pairing code bocor ke pihak tak berwenang | S/K | Dikirim hanya via SSE/WS ke klien berpermission `session.connect`, tidak di endpoint publik (rencana); tidak muncul di `Debug`/log dan kedaluwarsa (ada, teruji) |
-| T-SES-3 | D | Panic/loop satu sesi menjatuhkan proses | S/T | Task terisolasi, `catch_unwind` di batas task, batas resource per sesi/tenant |
-| T-SES-4 | D | Badai reconnect membebani WhatsApp/infrastruktur | S/S | Backoff eksponensial + jitter, batas retry |
-| T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Soft-delete yang langsung menghapus rahasia (ada); audit dan purge 30 hari (rencana) |
+| T-SES-1 | T | Dua worker memegang sesi yang sama → kunci Signal korup / pesan ganda | S/T | Lease DB dengan fencing token, perpanjangan berkala, ambil alih hanya setelah kedaluwarsa. Setiap tulisan worker mengunci baris sesi dan mencocokkan pemilik + `lease_epoch`; worker yang gagal memperpanjang menutup koneksi sebelum lease habis (ada, teruji) |
+| T-SES-2 | I | QR/pairing code bocor ke pihak tak berwenang | S/K | Hanya lewat `/v1/sessions/{id}/qr` dan `/pairing-code` untuk klien berpermission `session.connect`; di database terenkripsi DEK tenant, berlaku hitungan detik, dihapus begitu pairing selesai (ada, teruji). Event hanya memberi tahu bahwa ada data baru; tidak muncul di `Debug`/log dan kedaluwarsa (ada, teruji) |
+| T-SES-3 | D | Panic/loop satu sesi menjatuhkan proses | S/T | Task terisolasi, `catch_unwind` di batas task, `RUSTWA_WORKER_MAX_SESSIONS`, kuota `max_sessions` per tenant (ada, teruji); batas memori per sesi belum ada |
+| T-SES-4 | D | Badai reconnect membebani WhatsApp/infrastruktur | S/S | Backoff eksponensial + jitter, 30 kali berturut-turut lalu `FAILED`, lease diambil bertahap (ada) |
+| T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Soft-delete yang langsung menghapus rahasia (ada); audit dan step-up untuk orang (ada); purge 30 hari (rencana) |
 
 ## 5. Provider web (unofficial, `whatsapp-rust`)
 
