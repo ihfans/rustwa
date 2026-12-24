@@ -107,6 +107,12 @@ pub enum UserCommand {
         #[arg(long)]
         email: String,
     },
+    /// Buat tautan reset kata sandi (berlaku 1 jam, sekali pakai) dan cetak ke stdout. Untuk
+    /// instance tanpa server email; pastikan dulu identitas orangnya.
+    PasswordLink {
+        #[arg(long)]
+        email: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]

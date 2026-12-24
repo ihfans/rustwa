@@ -8,9 +8,12 @@
 
 pub mod api_keys;
 mod device;
+pub mod invitations;
 mod login;
+pub mod mail;
 pub mod mfa;
 pub mod password;
+pub mod password_reset;
 pub mod sessions;
 mod setup;
 pub mod throttle;
@@ -37,6 +40,10 @@ pub struct AuthService {
     hasher: PasswordHasher,
     webauthn: Option<Arc<Webauthn>>,
     kms: Option<Arc<dyn KeyManagementProvider>>,
+    /// Address of the dashboard.
+    site: Option<Url>,
+    /// A mail server is configured.
+    mail: bool,
 }
 
 impl AuthService {
@@ -46,6 +53,8 @@ impl AuthService {
             hasher: PasswordHasher::new(),
             webauthn: None,
             kms: None,
+            site: None,
+            mail: false,
         }
     }
 

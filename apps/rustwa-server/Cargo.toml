@@ -20,6 +20,7 @@ rustwa-observability.workspace = true
 rustwa-storage.workspace = true
 rustwa-tenancy.workspace = true
 rustwa-jobs.workspace = true
+rustwa-notifications.workspace = true
 rustwa-api.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

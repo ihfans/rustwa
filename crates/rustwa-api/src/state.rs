@@ -45,7 +45,8 @@ impl AppState {
     ) -> Self {
         let auth = AuthService::new(pool.clone())
             .with_passkeys(&config.site_url(), !config.is_production())
-            .with_kms(kms);
+            .with_kms(kms)
+            .with_site(config.site_url(), config.mail_enabled());
         Self {
             inner: Arc::new(Inner {
                 auth,

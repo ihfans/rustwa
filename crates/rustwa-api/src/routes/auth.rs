@@ -41,6 +41,18 @@ pub fn routes(state: &AppState) -> ApiRoutes {
         )
         .route(Method::POST, "/v1/auth/step-up", Session, step_up)
         .route(Method::POST, "/v1/auth/password", Session, change_password)
+        .route(
+            Method::POST,
+            "/v1/auth/password/forgot",
+            Public,
+            forgot_password,
+        )
+        .route(
+            Method::POST,
+            "/v1/auth/password/reset",
+            Public,
+            reset_password,
+        )
         .route(Method::POST, "/v1/auth/tenant", Session, switch_tenant)
         .route(Method::GET, "/v1/auth/sessions", Session, list_sessions)
         .route(
@@ -480,6 +492,66 @@ pub async fn change_password(
     state
         .auth()
         .change_password(&session, &body.current_password, &body.new_password, &meta)
+        .await?;
+    Ok(ApiResponse::ok(Empty {}))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ForgotPasswordRequest {
+    pub email: String,
+}
+
+/// Email a link for setting a new password. The answer is the same whether or not an account has
+/// this address.
+#[utoipa::path(
+    post, path = "/v1/auth/password/forgot", tag = "auth",
+    request_body = ForgotPasswordRequest,
+    responses(
+        (status = 200, description = "A link is on its way if the account exists", body = ApiResponse<Empty>),
+        (status = 422, description = "CAPABILITY_NOT_SUPPORTED: this instance has no mail server", body = ErrorEnvelope),
+        (status = 429, description = "RATE_LIMITED, see Retry-After", body = ErrorEnvelope)
+    )
+)]
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    Meta(meta): Meta,
+    ApiJson(body): ApiJson<ForgotPasswordRequest>,
+) -> Result<ApiResponse<Empty>, ApiError> {
+    state
+        .auth()
+        .request_password_reset(&body.email, &meta)
+        .await?;
+    Ok(ApiResponse::ok(Empty {}))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ResetPasswordRequest {
+    /// `token` from the fragment of the link.
+    #[schema(value_type = String)]
+    pub token: SecretString,
+    #[schema(value_type = String)]
+    pub new_password: SecretString,
+}
+
+/// Set a new password with a reset link. All sessions end. This does not sign in, and second
+/// factors stay required.
+#[utoipa::path(
+    post, path = "/v1/auth/password/reset", tag = "auth",
+    request_body = ResetPasswordRequest,
+    responses(
+        (status = 200, description = "Changed; sign in with the new password", body = ApiResponse<Empty>),
+        (status = 410, description = "LINK_INVALID: used, expired, or replaced", body = ErrorEnvelope),
+        (status = 422, description = "WEAK_PASSWORD", body = ErrorEnvelope)
+    )
+)]
+pub async fn reset_password(
+    State(state): State<AppState>,
+    Meta(meta): Meta,
+    ApiJson(body): ApiJson<ResetPasswordRequest>,
+) -> Result<ApiResponse<Empty>, ApiError> {
+    state
+        .auth()
+        .reset_password(body.token.expose(), &body.new_password, &meta)
         .await?;
     Ok(ApiResponse::ok(Empty {}))
 }

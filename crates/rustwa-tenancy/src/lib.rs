@@ -10,6 +10,7 @@
 
 pub mod audit_view;
 mod context;
+pub mod invitations;
 pub mod members;
 mod permission;
 pub mod quota;

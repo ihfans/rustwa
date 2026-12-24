@@ -1,0 +1,22 @@
+[package]
+name = "rustwa-notifications"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-i18n.workspace = true
+lettre.workspace = true
+percent-encoding.workspace = true
+thiserror.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

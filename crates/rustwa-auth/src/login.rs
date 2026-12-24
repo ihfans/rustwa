@@ -2,6 +2,7 @@
 
 use rustwa_core::token::{DEFAULT_TOKEN_BYTES, generate_token, hash_token};
 use rustwa_core::{Error, ErrorCode, SecretString, new_uuid};
+use rustwa_notifications::Notice;
 use rustwa_storage::audit::{self, ActorType};
 use rustwa_tenancy::{PlatformAccess, PlatformTx, UserTx, db_err, platform_tx, user_tx};
 use sqlx::PgConnection;
@@ -10,6 +11,7 @@ use uuid::Uuid;
 use webauthn_rs::prelude::RequestChallengeResponse;
 
 use crate::mfa::{self, CHALLENGE_TTL, MfaMethod, SecondFactor};
+use crate::password_reset::invalidate_pending;
 use crate::sessions::{self, AuthSession, IssuedTokens, STEP_UP_TTL};
 use crate::throttle::{self, Subject};
 use crate::{AuthService, ClientMeta, password, storage_err, user_ref, with_meta};
@@ -59,6 +61,7 @@ async fn pending_login(tx: &mut PlatformTx, token: &str) -> Result<PendingLogin,
 
 /// Create the session of a fully verified sign-in.
 async fn complete_login(
+    auth: &AuthService,
     tx: &mut PlatformTx,
     user_id: Uuid,
     method: Option<MfaMethod>,
@@ -79,10 +82,15 @@ async fn complete_login(
     .await
     .map_err(db_err)?;
     let tenant_id = pick_tenant(tx, user_id).await?;
+    let familiar = sessions::is_familiar(tx, user_id, meta).await?;
     let tokens = sessions::issue(tx, user_id, tenant_id, method, meta).await?;
     let session = sessions::load(tx, tokens.session_id)
         .await?
         .ok_or(ErrorCode::InvalidCredentials)?;
+    if !familiar {
+        auth.notify(tx, user_id, Notice::NewSignIn, Some(tokens.session_id))
+            .await?;
+    }
     let mut entry = with_meta(
         meta.user_audit(user_id, "auth.login"),
         "second_factor",
@@ -225,7 +233,7 @@ impl AuthService {
             LoginOutcome::MfaRequired(challenge)
         } else {
             LoginOutcome::SignedIn(Box::new(
-                complete_login(&mut tx, user_id, None, meta).await?,
+                complete_login(self, &mut tx, user_id, None, meta).await?,
             ))
         };
         tx.commit().await?;
@@ -297,7 +305,7 @@ impl AuthService {
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
-        let signed_in = complete_login(&mut tx, user_id, Some(method), meta).await?;
+        let signed_in = complete_login(self, &mut tx, user_id, Some(method), meta).await?;
         tx.commit().await?;
         if let Some(charged) = charged {
             throttle::refund(&self.pool, charged).await?;
@@ -470,13 +478,15 @@ impl AuthService {
         .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-        // Sign-ins that passed the old password must not be completed.
-        sqlx::query("DELETE FROM auth_challenges WHERE user_id = $1")
-            .bind(session.user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db_err)?;
+        invalidate_pending(&mut tx, session.user_id).await?;
         let revoked = sessions::revoke_others(&mut tx, session.id, "password_changed").await?;
+        self.notify(
+            &mut tx,
+            session.user_id,
+            Notice::PasswordChanged,
+            Some(session.id),
+        )
+        .await?;
         let entry = with_meta(
             meta.user_audit(session.user_id, "auth.password_changed"),
             "revoked_sessions",

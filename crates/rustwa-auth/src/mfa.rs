@@ -7,6 +7,7 @@
 use rustwa_core::token::hash_token;
 use rustwa_core::{Error, ErrorCode, IdPrefix, PrefixedId, new_uuid};
 use rustwa_crypto::{FieldContext, key_id_of};
+use rustwa_notifications::Notice;
 use rustwa_storage::audit::{self, ActorType};
 use rustwa_storage::encryption_keys::{self, PURPOSE_DATA};
 use rustwa_tenancy::{PlatformAccess, UserTx, db_err, is_unique_violation, platform_tx, user_tx};
@@ -506,6 +507,7 @@ impl AuthService {
         mut tx: UserTx,
         session: &AuthSession,
         method: Option<MfaMethod>,
+        notice: Notice,
         entry: audit::NewAuditEntry,
     ) -> Result<(), Error> {
         sqlx::query("DELETE FROM auth_challenges WHERE user_id = $1")
@@ -521,6 +523,8 @@ impl AuthService {
             .await
             .map_err(db_err)?;
         let revoked = sessions::revoke_others(&mut tx, session.id, "mfa_changed").await?;
+        self.notify(&mut tx, session.user_id, notice, Some(session.id))
+            .await?;
         let entry = with_meta(entry, "revoked_sessions", revoked.into());
         audit::insert(&mut *tx, &entry).await.map_err(storage_err)?;
         tx.commit().await
@@ -691,8 +695,14 @@ impl AuthService {
         let entry = meta
             .user_audit(session.user_id, "auth.passkey_added")
             .resource("passkey", Some(&passkey_ref(row.id)));
-        self.finish_change(tx, session, Some(MfaMethod::Passkey), entry)
-            .await?;
+        self.finish_change(
+            tx,
+            session,
+            Some(MfaMethod::Passkey),
+            Notice::PasskeyAdded,
+            entry,
+        )
+        .await?;
         Ok((row, codes))
     }
 
@@ -721,7 +731,8 @@ impl AuthService {
         let entry = meta
             .user_audit(session.user_id, "auth.passkey_removed")
             .resource("passkey", Some(&passkey_ref(id)));
-        self.after_removal(tx, session, left, entry).await
+        self.after_removal(tx, session, left, Notice::PasskeyRemoved, entry)
+            .await
     }
 
     pub async fn disable_totp(
@@ -742,7 +753,8 @@ impl AuthService {
         }
         let left = factors(&mut tx, session.user_id).await?;
         let entry = meta.user_audit(session.user_id, "auth.totp_disabled");
-        self.after_removal(tx, session, left, entry).await
+        self.after_removal(tx, session, left, Notice::TotpDisabled, entry)
+            .await
     }
 
     async fn after_removal(
@@ -750,6 +762,7 @@ impl AuthService {
         mut tx: UserTx,
         session: &AuthSession,
         left: Factors,
+        notice: Notice,
         entry: audit::NewAuditEntry,
     ) -> Result<(), Error> {
         if !left.enrolled() {
@@ -764,7 +777,7 @@ impl AuthService {
             Some(MfaMethod::Passkey) if left.passkeys == 0 => Some(MfaMethod::Totp),
             other => other,
         };
-        self.finish_change(tx, session, method, entry).await
+        self.finish_change(tx, session, method, notice, entry).await
     }
 
     /// Start enrolling an authenticator app. Replaces an unconfirmed attempt.
@@ -873,7 +886,8 @@ impl AuthService {
             _ => MfaMethod::Totp,
         };
         let entry = meta.user_audit(session.user_id, "auth.totp_enabled");
-        self.finish_change(tx, session, Some(method), entry).await?;
+        self.finish_change(tx, session, Some(method), Notice::TotpEnabled, entry)
+            .await?;
         Ok(codes)
     }
 
@@ -888,6 +902,13 @@ impl AuthService {
             return Err(conflict("no_second_factor"));
         }
         let codes = replace_recovery_codes(&mut tx).await?;
+        self.notify(
+            &mut tx,
+            session.user_id,
+            Notice::RecoveryCodesReplaced,
+            Some(session.id),
+        )
+        .await?;
         let entry = meta.user_audit(session.user_id, "auth.recovery_codes_replaced");
         audit::insert(&mut *tx, &entry).await.map_err(storage_err)?;
         tx.commit().await?;
@@ -918,6 +939,8 @@ impl AuthService {
                 .await
                 .map_err(db_err)?;
         }
+        self.notify(&mut tx, user_id, Notice::MfaReset, None)
+            .await?;
         let entry = ClientMeta::default()
             .audit(ActorType::System, None, "auth.mfa_reset_by_operator")
             .resource("user", Some(&user_ref(user_id)));

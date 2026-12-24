@@ -115,6 +115,30 @@ pub(crate) async fn issue(
     Ok(tokens)
 }
 
+/// Whether the person signed in from this kind of device before, and from this part of the
+/// network. Compared with the sessions that are still stored, which go back at least 30 days.
+/// Networks are compared roughly, because providers hand out changing addresses.
+pub(crate) async fn is_familiar(
+    tx: &mut PlatformTx,
+    user_id: Uuid,
+    meta: &ClientMeta,
+) -> Result<bool, Error> {
+    sqlx::query_scalar(
+        "SELECT coalesce(bool_or(device = $2), false)
+            AND coalesce(bool_or(ip IS NOT DISTINCT FROM $3::inet
+                    OR (family(ip) = family($3::inet)
+                        AND set_masklen(ip, CASE family(ip) WHEN 4 THEN 16 ELSE 48 END)
+                            >>= $3::inet)), false)
+         FROM user_sessions WHERE user_id = $1",
+    )
+    .bind(user_id)
+    .bind(device::label(meta.user_agent.as_deref()))
+    .bind(meta.ip.map(|ip| ip.to_string()))
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db_err)
+}
+
 #[derive(sqlx::FromRow)]
 struct LoadRow {
     user_id: Uuid,

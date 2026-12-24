@@ -2,6 +2,7 @@
 
 use rustwa_core::{Error, IdPrefix, PrefixedId, SecretString, new_uuid};
 use rustwa_i18n::Locale;
+use rustwa_storage::PgPool;
 use rustwa_storage::audit;
 use rustwa_storage::setup;
 use rustwa_tenancy::tenants::{self, NewTenant};
@@ -26,7 +27,18 @@ pub struct FirstAdmin {
     pub country: Option<String>,
 }
 
-fn check_name(field: &str, value: &str, problems: &mut Map<String, Value>) {
+/// Whether PostgreSQL knows this IANA time zone.
+pub(crate) async fn timezone_exists(pool: &PgPool, name: &str) -> Result<bool, Error> {
+    // PostgreSQL refuses NUL in text, so ask only about plausible names.
+    let zone = (!name.chars().any(char::is_control)).then_some(name);
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)")
+        .bind(zone)
+        .fetch_one(pool)
+        .await
+        .map_err(db_err)
+}
+
+pub(crate) fn check_name(field: &str, value: &str, problems: &mut Map<String, Value>) {
     let n = value.chars().count();
     if n == 0 {
         problems.insert(field.into(), json!("required"));
@@ -59,15 +71,7 @@ impl AuthService {
         });
         check_name("name", name, &mut problems);
         check_name("tenant_name", tenant_name, &mut problems);
-        // PostgreSQL refuses NUL in text, so ask only about plausible names.
-        let zone = (!input.timezone.chars().any(char::is_control)).then_some(&input.timezone);
-        let known_zone: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)")
-                .bind(zone)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(db_err)?;
-        if !known_zone {
+        if !timezone_exists(&self.pool, &input.timezone).await? {
             problems.insert("timezone".into(), json!("invalid"));
         }
         if !problems.is_empty() {

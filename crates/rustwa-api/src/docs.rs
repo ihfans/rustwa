@@ -9,7 +9,9 @@ use utoipa_scalar::Scalar;
 use crate::AppState;
 use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
-use crate::routes::{admin, api_keys, audit, auth, mfa, security, setup, system, users};
+use crate::routes::{
+    admin, api_keys, audit, auth, invitations, mfa, security, setup, system, users,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -33,6 +35,8 @@ use crate::routes::{admin, api_keys, audit, auth, mfa, security, setup, system, 
         auth::step_up_options,
         auth::step_up,
         auth::change_password,
+        auth::forgot_password,
+        auth::reset_password,
         auth::switch_tenant,
         auth::list_sessions,
         auth::revoke_session,
@@ -51,6 +55,13 @@ use crate::routes::{admin, api_keys, audit, auth, mfa, security, setup, system, 
         users::list,
         users::update,
         users::remove,
+        invitations::create,
+        invitations::list,
+        invitations::resend,
+        invitations::revoke,
+        invitations::lookup,
+        invitations::register,
+        invitations::accept,
         api_keys::list,
         api_keys::create,
         api_keys::rotate,

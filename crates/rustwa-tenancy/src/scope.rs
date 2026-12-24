@@ -104,6 +104,12 @@ pub enum PlatformAccess<'a> {
     Login,
     /// Reading or creating the platform data key that protects a person's own secret.
     UserSecret,
+    /// Following an invitation link: the token names the tenant.
+    InvitationLink,
+    /// Requesting or following a password reset link.
+    PasswordReset,
+    /// Reading the recipient and contents of an email that is about to be sent.
+    MailDelivery,
     /// Creating the first administrator and tenant.
     Setup,
     /// A handler acting for a user whose platform role was confirmed by the database.
@@ -122,6 +128,9 @@ impl PlatformAccess<'_> {
             PlatformAccess::SessionResolution => "session_resolution",
             PlatformAccess::Login => "login",
             PlatformAccess::UserSecret => "user_secret",
+            PlatformAccess::InvitationLink => "invitation_link",
+            PlatformAccess::PasswordReset => "password_reset",
+            PlatformAccess::MailDelivery => "mail_delivery",
             PlatformAccess::Setup => "setup",
             PlatformAccess::PlatformRole(_) => "platform_role",
             PlatformAccess::Maintenance => "maintenance",

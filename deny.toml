@@ -58,7 +58,8 @@ confidence-threshold = 0.93
 # Allowlist sengaja lebih luas dari pohon dependensi saat ini.
 unused-allowed-license = "allow"
 exceptions = [
-    # Contoh: { allow = ["OpenSSL"], crate = "ring" },
+    # 0BSD: setara MIT tanpa kewajiban atribusi. Dipakai lettre untuk isi email.
+    { allow = ["0BSD"], crate = "quoted_printable" },
 ]
 
 # Crate workspace sendiri (publish = false, lisensi kustom via license-file)

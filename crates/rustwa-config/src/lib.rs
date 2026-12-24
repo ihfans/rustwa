@@ -110,6 +110,13 @@ pub struct Config {
     /// File master key (KEK): 32 byte acak dalam base64. Wajib di production.
     pub master_key_file: Option<PathBuf>,
 
+    /// Mail server, `smtps://` or `smtp://` (STARTTLS). Unset = no email.
+    pub smtp_url: Option<SecretString>,
+    /// File with the password of the mail login.
+    pub smtp_password_file: Option<PathBuf>,
+    /// Sender of all email, for example `RustWa <wa@example.com>`.
+    pub mail_from: Option<String>,
+
     pub default_locale: String,
     pub default_timezone: String,
     pub default_country: Option<String>,
@@ -148,6 +155,9 @@ impl Default for Config {
             storage_backend: StorageBackend::Local,
             storage_bucket: None,
             master_key_file: None,
+            smtp_url: None,
+            smtp_password_file: None,
+            mail_from: None,
             default_locale: "en".into(),
             default_timezone: "UTC".into(),
             default_country: None,
@@ -265,6 +275,15 @@ impl Config {
         }
         if self.data_dir.as_os_str().is_empty() {
             problems.push("RUSTWA_DATA_DIR must not be empty".into());
+        }
+        if let Some(url) = self.smtp_url.as_ref().filter(|u| !u.is_empty()) {
+            let url = url.expose();
+            if !(url.starts_with("smtp://") || url.starts_with("smtps://")) {
+                problems.push("RUSTWA_SMTP_URL must start with smtp:// or smtps://".into());
+            }
+            if self.mail_from.as_deref().is_none_or(str::is_empty) {
+                problems.push("RUSTWA_MAIL_FROM is required with RUSTWA_SMTP_URL".into());
+            }
         }
         if self.is_production() && self.master_key_file.is_none() {
             problems.push("RUSTWA_MASTER_KEY_FILE is required in production".into());
@@ -412,6 +431,30 @@ impl Config {
         Ok(SecretString::new(String::from(url)))
     }
 
+    /// Whether a mail server is configured.
+    pub fn mail_enabled(&self) -> bool {
+        self.smtp_url.as_ref().is_some_and(|u| !u.is_empty())
+    }
+
+    /// Password from `RUSTWA_SMTP_PASSWORD_FILE`.
+    pub fn smtp_password(&self) -> Result<Option<SecretString>, ConfigError> {
+        let Some(path) = &self.smtp_password_file else {
+            return Ok(None);
+        };
+        let invalid = |m: String| ConfigError::Invalid(vec![m]);
+        let mut raw = std::fs::read_to_string(path).map_err(|e| {
+            invalid(format!(
+                "cannot read RUSTWA_SMTP_PASSWORD_FILE {}: {e}",
+                path.display()
+            ))
+        })?;
+        raw.truncate(raw.trim_end_matches(['\r', '\n']).len());
+        if raw.is_empty() {
+            return Err(invalid("RUSTWA_SMTP_PASSWORD_FILE is empty".into()));
+        }
+        Ok(Some(raw.into()))
+    }
+
     /// Validasi file secret (dibaca dari disk) - dipanggil saat startup `serve`.
     /// Mengembalikan peringatan non-fatal (mis. izin file terlalu longgar).
     pub fn validate_secret_files(&self) -> Result<Vec<String>, ConfigError> {
@@ -423,6 +466,12 @@ impl Config {
         if let Some(path) = &self.database_password_file {
             warnings.extend(
                 check_permissions(path, "RUSTWA_DATABASE_PASSWORD_FILE")
+                    .map_err(|m| ConfigError::Invalid(vec![m]))?,
+            );
+        }
+        if let Some(path) = &self.smtp_password_file {
+            warnings.extend(
+                check_permissions(path, "RUSTWA_SMTP_PASSWORD_FILE")
                     .map_err(|m| ConfigError::Invalid(vec![m]))?,
             );
         }
@@ -723,6 +772,28 @@ mod tests {
             assert!(matches!(load_in_jail().unwrap_err(), ConfigError::Load(_)));
             Ok(())
         });
+    }
+
+    #[test]
+    fn mail_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("smtp");
+        let mut c = Config::default();
+        assert!(!c.mail_enabled());
+        // An empty variable, as Compose passes it, means "not set".
+        c.smtp_url = Some("".into());
+        c.validate().unwrap();
+        assert!(!c.mail_enabled());
+        c.smtp_url = Some("http://mail".into());
+        assert_eq!(problems(c.validate().unwrap_err()).len(), 2);
+        c.smtp_url = Some("smtps://u@mail.example.com".into());
+        c.mail_from = Some("wa@example.com".into());
+        c.smtp_password_file = Some(file.clone());
+        c.validate().unwrap();
+        assert!(c.mail_enabled());
+        assert!(c.smtp_password().is_err());
+        std::fs::write(&file, "s3 cret\n").unwrap();
+        assert_eq!(c.smtp_password().unwrap().unwrap().expose(), "s3 cret");
     }
 
     #[test]

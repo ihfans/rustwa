@@ -75,7 +75,7 @@ pub async fn list(
     Ok(Page::from_overfetch(rows, limit, |m| m.membership_id))
 }
 
-fn conflict(reason: &str) -> Error {
+pub(crate) fn conflict(reason: &str) -> Error {
     Error::new(ErrorCode::Conflict).with_details(serde_json::json!({ "reason": reason }))
 }
 

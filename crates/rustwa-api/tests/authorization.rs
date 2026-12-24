@@ -35,6 +35,10 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("GET /v1/users", USERS),
         ("PATCH /v1/users/{id}", USERS),
         ("DELETE /v1/users/{id}", USERS),
+        ("POST /v1/users/invite", USERS),
+        ("GET /v1/users/invitations", USERS),
+        ("POST /v1/users/invitations/{id}/resend", USERS),
+        ("DELETE /v1/users/invitations/{id}", USERS),
         ("GET /v1/api-keys", KEYS),
         ("POST /v1/api-keys", KEYS),
         ("POST /v1/api-keys/{id}/rotate", KEYS),
@@ -61,6 +65,10 @@ const WITHOUT_SESSION: &[&str] = &[
     "POST /v1/auth/login/options",
     "POST /v1/auth/login/mfa",
     "POST /v1/auth/refresh",
+    "POST /v1/auth/password/forgot",
+    "POST /v1/auth/password/reset",
+    "POST /v1/auth/invitations/lookup",
+    "POST /v1/auth/invitations/register",
 ];
 
 fn name(d: &RouteDecl) -> String {
@@ -71,6 +79,8 @@ fn name(d: &RouteDecl) -> String {
 fn concrete(d: &RouteDecl) -> String {
     let prefix = if d.path.contains("/passkeys/") {
         IdPrefix::Passkey
+    } else if d.path.contains("/invitations/") {
+        IdPrefix::Invitation
     } else if d.path.contains("/users/") {
         IdPrefix::User
     } else if d.path.contains("/api-keys/") {
@@ -191,6 +201,8 @@ async fn sensitive_routes_need_step_up() {
         "POST /v1/auth/recovery-codes",
         "POST /v1/auth/totp",
         "POST /v1/auth/totp/confirm",
+        "POST /v1/users/invitations/{id}/resend",
+        "POST /v1/users/invite",
     ];
     assert_eq!(steps, expected.map(str::to_owned).into());
     f.cleanup().await;
@@ -282,7 +294,11 @@ fn source_has_no_way_around_the_access_rules() {
         }
     }
     for (path, text) in &files {
-        for host_only in ["operator_reset_mfa", "PlatformAccess::OperatorCommand"] {
+        for host_only in [
+            "operator_reset_mfa",
+            "operator_password_link",
+            "PlatformAccess::OperatorCommand",
+        ] {
             assert!(
                 !text.contains(host_only),
                 "{path}: {host_only} is for host commands only"

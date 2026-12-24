@@ -4,6 +4,7 @@ mod audit_cmd;
 mod backup;
 mod cli;
 mod healthcheck;
+mod mail;
 mod serve;
 
 use std::process::ExitCode;
@@ -94,6 +95,9 @@ fn main() -> ExitCode {
             Command::Audit(command) => audit_cmd::run(&config, command).await,
             Command::User(cli::UserCommand::ResetMfa { email }) => {
                 serve::reset_mfa(&config, &email).await
+            }
+            Command::User(cli::UserCommand::PasswordLink { email }) => {
+                serve::password_link(&config, &email).await
             }
             Command::Version | Command::Healthcheck { .. } => Ok(()),
         }

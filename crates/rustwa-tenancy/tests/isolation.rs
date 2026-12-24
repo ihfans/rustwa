@@ -42,6 +42,10 @@ fn seed_sql(table: &str) -> &'static str {
             "INSERT INTO api_keys (id, tenant_id, created_by, name, key_hash, key_prefix, permissions)
              VALUES ($3, $1, $2, 'k', sha256($3::text::bytea), 'rwk_live_x', '{message.send}')"
         }
+        "tenant_invitations" => {
+            "INSERT INTO tenant_invitations (id, tenant_id, invited_by, email, role, locale, expires_at)
+             VALUES ($3, $1, $2, 'x@example.com', 'viewer', 'en', now() + interval '1 day')"
+        }
         "security_settings" => {
             "INSERT INTO security_settings (tenant_id)
              SELECT $1 WHERE $2::uuid IS NOT NULL AND $3::uuid IS NOT NULL"

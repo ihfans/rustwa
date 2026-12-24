@@ -40,6 +40,7 @@ ipnet.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+rustwa-notifications.workspace = true
 rustwa-storage = { workspace = true, features = ["test-support"] }
 base64.workspace = true
 http-body-util.workspace = true

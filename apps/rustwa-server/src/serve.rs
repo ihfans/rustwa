@@ -6,17 +6,19 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use rustwa_api::AppState;
 use rustwa_auth::AuthService;
+use rustwa_auth::mail::MAIL_JOB;
 use rustwa_config::Config;
 use rustwa_core::ErrorCode;
 use rustwa_crypto::{FileKms, KeyManagementProvider};
 use rustwa_jobs::{HandlerRegistry, JobContext, JobQueue, Worker, WorkerConfig};
+use rustwa_notifications::Mailer;
 use rustwa_storage::setup::{self, EnsureOutcome};
 use rustwa_storage::{DatabaseRole, PgPool, PoolSettings};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
-use crate::build_info;
+use crate::{build_info, mail};
 
 /// Interval pengecekan token setup kedaluwarsa (diterbitkan ulang bila perlu).
 const SETUP_TOKEN_REFRESH: Duration = Duration::from_secs(60);
@@ -141,8 +143,12 @@ async fn wait_for_signal() {
 }
 
 /// Registry handler job bawaan.
-fn job_registry() -> HandlerRegistry {
-    HandlerRegistry::new().register("system.noop", |_ctx: JobContext| async { Ok(()) })
+fn job_registry(auth: AuthService, mailer: Option<Mailer>) -> HandlerRegistry {
+    HandlerRegistry::new()
+        .register("system.noop", |_ctx: JobContext| async { Ok(()) })
+        .register(MAIL_JOB, move |ctx: JobContext| {
+            mail::deliver(ctx, auth.clone(), mailer.clone())
+        })
 }
 
 /// Tenants are kept apart by row-level security, which PostgreSQL skips for superusers and
@@ -169,10 +175,31 @@ fn check_database_role(role: &DatabaseRole, production: bool) -> Result<()> {
     Ok(())
 }
 
+fn operator_auth(config: &Config, pool: PgPool) -> AuthService {
+    AuthService::new(pool).with_site(config.site_url(), config.mail_enabled())
+}
+
+/// `rustwa-server user password-link`.
+pub async fn password_link(config: &Config, email: &str) -> Result<()> {
+    let auth = operator_auth(config, connect(config).await?);
+    match auth.operator_password_link(email).await {
+        Ok(link) => {
+            println!("{}", link.expose());
+            eprintln!("Works once, for 1 hour. Second factors stay required at sign-in.");
+            Ok(())
+        }
+        Err(e) if e.code() == ErrorCode::NotFound => {
+            bail!("no active account has this email address")
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// `rustwa-server user reset-mfa`.
 pub async fn reset_mfa(config: &Config, email: &str) -> Result<()> {
     let pool = connect(config).await?;
-    match AuthService::new(pool).operator_reset_mfa(email).await {
+    let auth = operator_auth(config, pool);
+    match auth.operator_reset_mfa(email).await {
         Ok(()) => {
             println!("second factors removed and all sessions ended; the password is unchanged");
             Ok(())
@@ -198,6 +225,12 @@ pub async fn run(config: Config) -> Result<()> {
     }
     for w in config.validate_secret_files()? {
         warn!("{w}");
+    }
+
+    // Before anything starts: wrong mail settings should not surface with the first email.
+    let mailer = mail::mailer(&config)?;
+    if mailer.is_none() {
+        info!("RUSTWA_SMTP_URL is not set; no email is sent and invitations give a link to share");
     }
 
     let metrics = if config.metrics_enabled {
@@ -321,7 +354,11 @@ pub async fn run(config: Config) -> Result<()> {
     if config.mode.runs_worker() {
         let mut wc = WorkerConfig::new(config.worker_queues(), config.worker_concurrency);
         wc.shutdown_grace = config.shutdown_grace();
-        let worker = Worker::new(JobQueue::new(pool.clone()), job_registry(), wc);
+        let worker = Worker::new(
+            JobQueue::new(pool.clone()),
+            job_registry(state.auth().clone(), mailer),
+            wc,
+        );
         let stop = shutdown.clone();
         tasks.spawn(async move {
             worker.run(stop).await.context("job worker error")?;

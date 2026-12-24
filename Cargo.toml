@@ -24,6 +24,7 @@ rustwa-config = { path = "crates/rustwa-config" }
 rustwa-i18n = { path = "crates/rustwa-i18n" }
 rustwa-observability = { path = "crates/rustwa-observability" }
 rustwa-storage = { path = "crates/rustwa-storage" }
+rustwa-notifications = { path = "crates/rustwa-notifications" }
 rustwa-jobs = { path = "crates/rustwa-jobs" }
 rustwa-tenancy = { path = "crates/rustwa-tenancy" }
 rustwa-auth = { path = "crates/rustwa-auth" }
@@ -53,6 +54,10 @@ uuid = { version = "1.29", features = ["v7", "serde"] }
 time = { version = "0.3.55", features = ["serde", "formatting", "parsing"] }
 url = "2.5.9"
 ipnet = "2.12.3"
+
+# --- email ---
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "pool", "tokio1-rustls", "ring", "webpki-roots"] }
+percent-encoding = "2.3"
 
 # --- error ---
 thiserror = "2.0.21"

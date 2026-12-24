@@ -92,6 +92,24 @@ const SETUP_IP: Rule = Rule {
     },
 };
 
+/// Password reset requests from one network.
+const RESET_IP: Rule = Rule {
+    scope: "reset_ip",
+    ..SETUP_IP
+};
+/// Password reset emails to one address.
+const RESET_ACCOUNT: Rule = Rule {
+    scope: "reset_account",
+    free: 5,
+    lock: Lock::Window { secs: 3600 },
+};
+/// Invitation emails of one tenant.
+const INVITE: Rule = Rule {
+    scope: "invite",
+    free: 50,
+    lock: Lock::Window { secs: 3600 },
+};
+
 /// What is being throttled.
 #[derive(Debug, Clone)]
 pub struct Subject {
@@ -154,6 +172,31 @@ impl Subject {
             rule: MFA,
             key_hash: hash_token(&user_id.to_string()),
             clear_on_success: true,
+        }
+    }
+
+    /// All limits of one password reset request, in locking order. They apply whether or not the
+    /// account exists.
+    pub fn password_reset(email: &str, ip: Option<IpAddr>) -> [Self; 2] {
+        [
+            Self {
+                rule: RESET_IP,
+                key_hash: hash_token(&network_key(ip)),
+                clear_on_success: false,
+            },
+            Self {
+                rule: RESET_ACCOUNT,
+                key_hash: hash_token(email),
+                clear_on_success: false,
+            },
+        ]
+    }
+
+    pub fn invite(tenant_id: Uuid) -> Self {
+        Self {
+            rule: INVITE,
+            key_hash: hash_token(&tenant_id.to_string()),
+            clear_on_success: false,
         }
     }
 

@@ -177,6 +177,10 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
             "This verification has expired. Start again.",
             "Verifikasi ini sudah kedaluwarsa. Mulai lagi.",
         ),
+        "LINK_INVALID" => (
+            "This link is no longer valid. Ask for a new one.",
+            "Tautan ini tidak berlaku lagi. Minta tautan baru.",
+        ),
         "MFA_ENROLLMENT_REQUIRED" => (
             "This workspace requires a second factor. Set one up in your settings.",
             "Workspace ini mewajibkan faktor kedua. Aktifkan di pengaturan Anda.",
