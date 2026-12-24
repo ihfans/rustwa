@@ -105,27 +105,36 @@ sequenceDiagram
 
   C->>A: POST /v1/sessions/{id}/messages (Idempotency-Key)
   A->>A: auth → tenant context → permission message.send → validasi → cek capability
-  A->>DB: BEGIN; SET LOCAL app.tenant_id; INSERT messages(status=QUEUED) + INSERT jobs; COMMIT
+  A->>DB: BEGIN; SET LOCAL app.tenant_id; INSERT messages(status=QUEUED) + events(message.queued) + idempotency_keys; NOTIFY; COMMIT
   A-->>C: 202 {success:true, data:{id:"msg_…", status:"QUEUED"}}
   Note over A,C: Request diterima ≠ pesan terkirim
-  W->>DB: dequeue job (SKIP LOCKED, prioritas, fair share)
-  W->>W: pastikan lease sesi; unwrap kredensial (DEK) di memori
+  W->>DB: kunci baris sesi, cek lease; ambil pesan berikutnya (prioritas, lalu urutan) → PROCESSING + message_attempts
   W->>P: kirim pesan
   alt diterima provider
     P-->>W: external_message_id
-    W->>DB: status=SUBMITTED/ACCEPTED, INSERT message_attempts, INSERT events(message.sent)
+    W->>DB: status=ACCEPTED, tutup message_attempts
   else timeout / hasil tak pasti
-    W->>DB: status=UNKNOWN (rekonsiliasi, tanpa retry buta)
+    W->>DB: status=UNKNOWN + events(message.unknown), tanpa kirim ulang otomatis
   else gagal sementara
-    W->>DB: jadwalkan retry (backoff) atau dead-letter
+    W->>DB: kembali QUEUED (backoff) atau FAILED + events(message.failed)
   end
   P-->>W: receipt delivered/read (async)
-  W->>DB: update status + INSERT events(message.delivered/read)
+  W->>DB: update status + INSERT events(message.sent/delivered/read)
   DB-->>E: NOTIFY → SSE ke klien, enqueue webhook_deliveries
   E->>E: kirim webhook (HMAC-SHA256, SSRF guard, retry 8×)
 ```
 
-Siklus status pesan: `REQUEST_RECEIVED → VALIDATED → QUEUED → PROCESSING → SUBMITTED_TO_PROVIDER → ACCEPTED → SENT → DELIVERED → READ`, atau `FAILED` (dengan `error_code`), plus `UNKNOWN` untuk rekonsiliasi.
+Status pesan yang disimpan: `QUEUED → PROCESSING → ACCEPTED → SENT → DELIVERED → READ`, atau `FAILED` (dengan `error_code`), atau `UNKNOWN`. Pesan masuk selalu `RECEIVED`. SSE dan webhook belum ada; event sudah disimpan.
+
+Aturan pengiriman:
+
+- **Tabel `messages` adalah antriannya**, bukan `jobs`: hanya worker pemegang lease sesi yang boleh mengirim. Setiap perubahan terjadi di bawah kunci baris sesi (urutan kunci: idempotency key, sesi, pesan).
+- **Prioritas** `transactional` → `normal` → `bulk`, lalu yang tertua. Setiap sesi punya pengirim sendiri, jadi antrian satu tenant tidak menahan tenant lain. Paling banyak 4 pengiriman bersamaan per sesi, 3 di antaranya bulk, dan satu per percakapan supaya urutannya terjaga.
+- **Kirim ulang otomatis hanya bila pasti belum terkirim** (2 detik sampai 5 menit, paling banyak 8 kali). Menunggu koneksi tidak dihitung. Rate limit provider menjeda pengirim sesi itu.
+- **`UNKNOWN`**: timeout, koneksi putus, atau worker mati di tengah pengiriman. Laporan pengiriman yang datang kemudian memperbaikinya. Kirim ulang harus diminta dengan `accept_duplicate`, karena penerima mungkin mendapat dua pesan.
+- **Kedaluwarsa**: pesan yang masih antre setelah `ttl_seconds` (bawaan 24 jam) menjadi `FAILED` dengan `MESSAGE_EXPIRED`.
+- **`Idempotency-Key`** berlaku 24 jam per tenant dan mengembalikan jawaban pertama (`meta.idempotent_replay`). Kunci yang sama dengan permintaan berbeda ditolak `409`. Permintaan yang gagal tidak diingat.
+- **Event hanya berisi ID dan kode**, tidak pernah isi pesan atau nomor. Langkah yang dilompati provider tetap menghasilkan event, masing-masing sekali.
 
 ## Alur pesan masuk
 
@@ -139,7 +148,7 @@ sequenceDiagram
 
   P->>W: pesan masuk
   Note over W: Cloud: verifikasi X-Hub-Signature-256 (constant-time) · Web: dari sesi ber-lease
-  W->>DB: dedupe (external_message_id) · cocokkan contact_identities · upsert conversation
+  W->>DB: dedupe (percakapan + pengirim + external_message_id) · upsert conversation
   W->>DB: INSERT messages(direction=inbound) + events(message.received) [satu transaksi]
   DB-->>X: NOTIFY → SSE · webhook_deliveries · job auto-reply (input tak tepercaya)
 ```

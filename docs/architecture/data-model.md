@@ -174,9 +174,10 @@ Catatan Fase 3:
 
 | Tabel | Milik tenant | Kolom kunci / sensitif | Indeks/constraint |
 | --- | --- | --- | --- |
-| `conversations` | 🔒 | `session_id`, `contact_id`, `external_conversation_id`, `status`, `assigned_user_id`, `last_message_at` | (`tenant_id`, `session_id`, `last_message_at`) |
-| `messages` | 🔒 | `session_id`, `provider`, `external_message_id`, `conversation_id`, `contact_id`, `campaign_id`, `campaign_recipient_id`, `direction`, `message_type`, `recipient`, `sender`, `payload` (🔐 opsional per tenant), `status`, `error_code`, `idempotency_key`, `sent_at`, `delivered_at`, `read_at` | unique (`tenant_id`, `idempotency_key`) parsial; (`tenant_id`, `session_id`, `external_message_id`); (`tenant_id`, `created_at`). Partisi bulanan bila volume menuntut. |
-| `message_attempts` | 🔒 | `message_id`, `attempt_number`, `provider_response` (dibatasi, tanpa secret), `status` | (`tenant_id`, `message_id`) |
+| `conversations` (sudah dimigrasi) | 🔒 | `session_id`, `kind` (`person`/`group`), `address` (nomor E.164 atau ID grup), `display_name` (tak tepercaya), `last_message_id`, `last_message_at`. Rencana: `contact_id`, `status`, `assigned_user_id` | unique (`tenant_id`, `session_id`, `kind`, `address`); (`tenant_id`, `last_message_id`) |
+| `messages` (sudah dimigrasi, sekaligus antrian kirim) | 🔒 | `session_id`, `conversation_id`, `direction`, `message_type`, `payload` (saat ini **tidak** terenkripsi per kolom), `sender`, `sender_name`, `reply_to_message_id`, `external_message_id`, `status`, `error_code`, `error_reason`, `priority`, `attempt_count`, `retry_count`, `next_attempt_at`, `ttl_seconds`, `expires_at`, `sent_at`, `delivered_at`, `read_at`. Rencana: `contact_id`, `campaign_id`, enkripsi `payload` opsional per tenant, retensi | unique (`tenant_id`, `conversation_id`, `sender`, `external_message_id`) untuk pesan masuk; (`tenant_id`, `session_id`, `external_message_id`); (`tenant_id`, `id`), juga per sesi dan per percakapan; antrian (`tenant_id`, `session_id`, `priority`, `id`) parsial. Partisi bulanan bila volume menuntut. |
+| `message_attempts` (sudah dimigrasi) | 🔒 | `message_id`, `attempt_number`, `status`, `error_code`, `error_reason`, `provider_code` (angka, tanpa teks bebas), `started_at`, `finished_at` | unique (`tenant_id`, `message_id`, `attempt_number`) |
+| `idempotency_keys` (sudah dimigrasi) | 🔒 | `key`, `request_hash` (#), `response` (jawaban pertama, memuat isi pesan yang dikirim), `expires_at` (24 jam, lalu dihapus) | unique (`tenant_id`, `key`) |
 | `events` (sudah dimigrasi) | 🔒 | `seq` (urutan sisip), `session_id`, `event_type`, `event_version`, `payload` (tanpa secret), `occurred_at` | unique (`tenant_id`, `seq`); (`tenant_id`, `session_id`, `seq`). Urutan pasti hanya di dalam satu sesi; antar sesi `seq` kecil bisa baru terlihat belakangan, penting untuk cursor SSE. Retensi belum ada |
 | `webhooks` | 🔒 | `url`, `encrypted_secret` 🔐, `subscribed_events`, `enabled`, `failure_streak` | (`tenant_id`, `enabled`) |
 | `webhook_deliveries` | 🔒 | `webhook_id`, `event_id`, `status`, `attempt_count`, `response_code`, `latency_ms`, `next_attempt_at` | (`tenant_id`, `webhook_id`, `created_at`); (`next_attempt_at`) |
@@ -211,13 +212,13 @@ erDiagram
     uuid id PK
     uuid tenant_id FK
     uuid session_id FK
-    uuid contact_id FK
-    uuid campaign_id FK "nullable"
+    uuid conversation_id FK
     text direction
     text message_type
-    jsonb payload "enc opsional"
+    jsonb payload
     text status
-    text idempotency_key
+    smallint priority
+    timestamptz expires_at
     text external_message_id
   }
   EVENTS {
@@ -364,7 +365,7 @@ erDiagram
 | `webhooks.encrypted_secret` | 🔐 DEK tenant |
 | `notification_channels.config_encrypted`, `sso_connections.config_encrypted`, `audit_streams.config_encrypted` | 🔐 DEK tenant |
 | `encryption_keys.wrapped_dek` | Dibungkus KEK |
-| `messages.payload`, field kontak sensitif | 🔐 opsional per tenant (butuh blind index bila perlu dicari) |
+| `messages.payload`, field kontak sensitif | 🔐 opsional per tenant (rencana, belum ada; butuh blind index bila perlu dicari) |
 | `users.password_hash` | Argon2id |
 | `api_keys.key_hash`, `scim_tokens.token_hash`, `instance_setup.token_hash` | Hash (SHA-256/HMAC) - token berentropi tinggi |
 

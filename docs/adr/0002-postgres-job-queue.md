@@ -38,6 +38,7 @@ Desain inti:
 - **Graceful shutdown**: berhenti mengambil job baru, tunggu job berjalan hingga batas waktu, lepaskan lease.
 - **Semantik**: at-least-once. Handler wajib idempoten; pengiriman ke provider yang hasilnya tidak diketahui ditandai `UNKNOWN` untuk rekonsiliasi, tidak di-retry buta.
 - Indeks: `(queue, priority, run_at) WHERE status='pending'`; `(lease_expires_at) WHERE status='running'`; `(queue, dead_at) WHERE status='dead'`; `(tenant_id, created_at)`; unik `(queue, dedup_key)` untuk job aktif.
+- **Pesan WhatsApp tidak lewat `jobs`** (2026-12-24): hanya worker pemegang lease sesi yang boleh mengirim, jadi tabel `messages` sendiri menjadi antriannya. Prioritas dan percobaan ulang tetap mengikuti prinsip di atas. Lihat [overview](../architecture/overview.md).
 - Job sukses lama dipurge berkala (retensi bisa diatur) agar tabel tidak membengkak.
 
 ### Konsekuensi

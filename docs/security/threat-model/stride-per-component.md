@@ -68,7 +68,7 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-API-6 | E | IDOR / broken access control (akses resource tenant lain via ID) | T/K | Scoping repository + RLS (ADR-0003), permission wajib per handler, matriks otorisasi otomatis, UUIDv7 bukan rahasia |
 | T-API-7 | T | CSRF terhadap dashboard berbasis cookie | S/T | Cookie `SameSite`, token CSRF, cek `Origin`; API key tidak memakai cookie |
 | T-API-8 | I | XSS via data pihak luar (nama kontak, isi pesan) di dashboard | S/T | React escape default, larang `dangerouslySetInnerHTML`, CSP nonce + Trusted Types |
-| T-API-9 | T | Race condition: idempotency & kuota (dua request bersamaan) | S/S | Unique constraint `(tenant_id, idempotency_key)`, transaksi + `SELECT … FOR UPDATE`/upsert atomik |
+| T-API-9 | T | Race condition: idempotency & kuota (dua request bersamaan) | S/S | Unique constraint `(tenant_id, key)` di `idempotency_keys`, kunci diklaim dalam transaksi yang sama dengan pesannya; hash permintaan mencegah kunci dipakai untuk permintaan lain (ada, teruji dengan permintaan bersamaan) |
 | T-API-10 | I | Enumerasi akun via pesan login/reset | S/R | Pesan generik, waktu respons seragam. Permintaan reset untuk alamat tak dikenal menempuh jalur, antrian, dan batas yang sama |
 
 ## 2. Autentikasi & sesi pengguna
@@ -108,6 +108,18 @@ Trust boundary: **TB1** internet ↔ edge; **TB2** edge ↔ proses aplikasi (ide
 | T-SES-4 | D | Badai reconnect membebani WhatsApp/infrastruktur | S/S | Backoff eksponensial + jitter, 30 kali berturut-turut lalu `FAILED`, lease diambil bertahap (ada) |
 | T-SES-5 | R | Penghapusan sesi tanpa jejak | R/S | Soft-delete yang langsung menghapus rahasia (ada); audit dan step-up untuk orang (ada); purge 30 hari (rencana) |
 
+## 4a. Pesan & percakapan
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-MSG-1 | T | Pesan terkirim dua kali karena worker mati atau klien mengulang permintaan | S/T | Status `PROCESSING` ditulis sebelum kirim, sisa worker mati menjadi `UNKNOWN`, fencing lease, `Idempotency-Key` (ada, teruji termasuk `kill -9`) |
+| T-MSG-2 | I | Isi pesan atau nomor bocor lewat log, event, atau error | S/T | Tipe `Redacted`, event hanya ID dan kode, error hanya kode stabil (ada, teruji) |
+| T-MSG-3 | I | Isi pesan terbaca dari database atau backup yang dicuri | S/T | RLS, role DB terpisah, backup terenkripsi. **Sisa:** `payload` dan jawaban idempotency belum terenkripsi per kolom, retensi belum ada |
+| T-MSG-4 | T | Pengirim memakai ulang ID pesan orang lain agar pesannya dianggap duplikat | R/S | Dedupe hanya dalam percakapan dan pengirim yang sama (ada, teruji) |
+| T-MSG-5 | D | Pesan masuk yang sengaja rusak (NUL, ID kosong atau raksasa) menghentikan sesi | S/S | Dibersihkan atau dibuang sebelum disimpan (ada, teruji) |
+| T-MSG-6 | D | Satu tenant atau kiriman massal menghabiskan kapasitas | T/S | Pengirim per sesi, jatah bersamaan, prioritas, bulk paling banyak 100 per permintaan (ada, teruji). **Sisa:** rate limit umum dan kuota pesan belum ada |
+| T-MSG-7 | E | Membalas, mengulang, atau membaca pesan tenant lain lewat ID | R/K | Scoping tenant + RLS + FK komposit; ID tenant lain diperlakukan sama dengan ID yang tidak ada (ada, teruji) |
+
 ## 5. Provider web (unofficial, `whatsapp-rust`)
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
@@ -126,7 +138,7 @@ Keputusan desain: [ADR-0005](../../adr/0005-provider-abstraction-capability-mode
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-PRV-1 | T | Hasil kirim tak pasti dianggap gagal lalu dikirim ulang (pesan ganda), atau dianggap sukses | S/S | `SendOutcome` tiga arah, timeout dan koneksi putus selalu `Unknown`, dinormalkan di `ProviderConnection` (ada, teruji). Penyimpanan status dan rekonsiliasi: Fase 4 |
+| T-PRV-1 | T | Hasil kirim tak pasti dianggap gagal lalu dikirim ulang (pesan ganda), atau dianggap sukses | S/S | `SendOutcome` tiga arah, timeout dan koneksi putus selalu `Unknown`, dinormalkan di `ProviderConnection` (ada, teruji). Status `UNKNOWN` disimpan, tidak pernah dikirim ulang otomatis, dan diperbaiki oleh laporan pengiriman (ada, teruji) |
 | T-PRV-2 | I | Nomor, isi pesan, data pairing, atau kredensial bocor lewat log, error, atau diagnostik | S/T | Tipe `Redacted`/`SecretBytes`, error tanpa teks bebas, diagnostik hanya enum dan penghitung (ada, teruji termasuk log level TRACE) |
 | T-PRV-3 | E | Provider yang dimatikan tetap dipakai | S/T | Switch dicek saat connect dan setiap send, tidak terbaca = mati (ada, teruji). Penyimpanan switch dan penutupan koneksi yang sudah terbuka: rencana |
 | T-PRV-4 | S | Sandbox disangka pengiriman nyata | S/S | `provider_type: "sandbox"`, `simulated` di diagnostik, ID pesan `sandbox-`, QR dan kode yang jelas palsu, tanpa jaringan; label di dashboard menyusul |

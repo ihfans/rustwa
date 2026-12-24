@@ -33,6 +33,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - WhatsApp sessions: `/v1/sessions` to create, list, rename and delete, and `connect`, `disconnect` (optionally unlinking the phone), `restart`, `status`, `qr` and `pairing-code` for each session. Works with API keys. Only the sandbox provider is available so far.
 - Session supervisor in the worker: database leases with fencing, reconnect with backoff, takeover of sessions from a worker that disappeared, and a clean handover on shutdown. `RUSTWA_WORKER_MAX_SESSIONS` limits the sessions per worker.
 - Durable `events` log. Every change of a session status is recorded in the same transaction. There is no endpoint to read it yet.
+- Sending messages: `POST /v1/sessions/{id}/messages` and `/messages/bulk` (up to 100, all or nothing) with priorities, an expiry time, replies and reactions. `GET /v1/messages`, `GET /v1/messages/{id}` with every attempt, and `POST /v1/messages/{id}/retry`. Text, location, contact, buttons, templates and reactions; media follows. Only the sandbox provider is available so far.
+- `Idempotency-Key` header for sending: repeating a request within 24 hours returns the first answer instead of sending again.
+- Message status `UNKNOWN` when nobody can tell whether a message left, for example after a crash. Such a message is never sent again automatically; a retry needs `accept_duplicate`.
+- Received messages and delivery reports are stored. `GET /v1/conversations`, `GET /v1/conversations/{id}` and `GET /v1/conversations/{id}/messages`.
+- Error code `MESSAGE_EXPIRED`, and `message.*` entries in the event log. They hold IDs only, never contents or phone numbers.
 - Tenant quota `max_sessions`.
 - `RUSTWA_PROVIDER_SANDBOX_ENABLED`: the sandbox is on by default, except in production.
 

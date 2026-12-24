@@ -37,7 +37,7 @@ Opsi 1.
 | `ten_` | tenant | `rsl_` | reseller |
 | `usr_` | user | `mem_` | membership |
 | `key_` | API key (record) | `prv_` | provider account (sudah ada) |
-| `ses_` | sesi WhatsApp | `cnv_` | conversation |
+| `ses_` | sesi WhatsApp | `cnv_` | conversation (sudah ada) |
 | `msg_` | message | `att_` | message attempt |
 | `evt_` | event | `whk_` | webhook |
 | `whd_` | webhook delivery | `job_` | job |
