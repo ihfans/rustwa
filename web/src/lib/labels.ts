@@ -14,6 +14,8 @@ export const auditProblemLabel = (t: TFunction, kind: string) =>
 /** A quota this version does not know yet still reads as words: `max_sessions` is "max sessions". */
 export const quotaLabel = (t: TFunction, key: string) =>
   t(`quotas.keys.${key}` as never, { defaultValue: key.replaceAll("_", " ") }) as string;
+/** Quotas in bytes are shown in larger units. */
+export const isByteQuota = (key: string) => key.endsWith("_bytes");
 export const permissionLabel = (t: TFunction, permission: string) =>
   known(t, "permissions", permission);
 
@@ -23,6 +25,9 @@ export const providerLabel = (t: TFunction, provider: string) =>
   known(t, "waSessions.providers", provider);
 /** Error codes that sessions, messages and webhook deliveries report about themselves. */
 export const reportedErrorLabel = (t: TFunction, code: string) => known(t, "reportedErrors", code);
+
+export const notificationEventLabel = (t: TFunction, event: string) =>
+  known(t, "notifications.events", event);
 
 /** Explanation for a WEAK_PASSWORD error; null for every other error. */
 export function weakPasswordMessage(t: TFunction, error: unknown): string | null {

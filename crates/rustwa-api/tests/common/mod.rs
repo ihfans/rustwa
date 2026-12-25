@@ -17,6 +17,7 @@ use rustwa_auth::PasswordHasher;
 use rustwa_config::Config;
 use rustwa_core::{IdPrefix, PrefixedId, new_uuid};
 use rustwa_crypto::{FileKms, KeyManagementProvider, MasterKey};
+use rustwa_media::{MediaService, Store};
 use rustwa_provider::sandbox::{PairingScript, SandboxConfig, SandboxProvider};
 use rustwa_provider::{ProviderRegistry, StaticSwitch};
 use rustwa_storage::PgPool;
@@ -30,10 +31,12 @@ pub const PASSWORD: &str = "correct horse battery staple";
 
 /// Key encryption with a fixed test key.
 pub fn kms() -> Arc<dyn KeyManagementProvider> {
+    Arc::new(FileKms::new(&master_key()))
+}
+
+fn master_key() -> MasterKey {
     let encoded = base64::engine::general_purpose::STANDARD.encode([7; 32]);
-    Arc::new(FileKms::new(
-        &MasterKey::from_base64(encoded.as_bytes()).unwrap(),
-    ))
+    MasterKey::from_base64(encoded.as_bytes()).unwrap()
 }
 
 pub struct Fixture {
@@ -43,6 +46,9 @@ pub struct Fixture {
     pub providers: Arc<ProviderRegistry>,
     /// The simulated phone waits for the test.
     pub sandbox: Arc<SandboxProvider>,
+    pub media: Arc<MediaService>,
+    /// Where the media files are.
+    pub files: tempfile::TempDir,
 }
 
 pub struct Reply {
@@ -94,14 +100,21 @@ impl Fixture {
         let mut providers = ProviderRegistry::new(Arc::new(StaticSwitch::default()));
         providers.register(sandbox.clone());
         let providers = Arc::new(providers);
+        let pool = db.app_pool().await;
+        let files = tempfile::tempdir().unwrap();
+        let store = Store::Local(files.path().to_owned());
+        let media = MediaService::new(pool.clone(), store, None, config.media_max_bytes)
+            .with_link_key(master_key().media_link_key());
+        let media = Arc::new(media);
         let state = AppState::new(
-            db.app_pool().await,
+            pool,
             Arc::new(config),
             None,
             BuildInfo::default(),
             Some(kms()),
             providers.clone(),
-        );
+        )
+        .with_media(media.clone());
         let app = rustwa_api::router(state.clone());
         Self {
             db,
@@ -109,6 +122,8 @@ impl Fixture {
             app,
             providers,
             sandbox,
+            media,
+            files,
         }
     }
 
@@ -319,6 +334,22 @@ impl Client {
     }
 
     pub async fn send(&mut self, method: Method, uri: &str, body: Option<Value>) -> Reply {
+        let body = body.map(|b| ("application/json", b.to_string().into_bytes()));
+        let (status, headers, bytes) = self.send_raw(method, uri, body).await;
+        Reply {
+            status,
+            headers,
+            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        }
+    }
+
+    /// Request with any body, given with its type.
+    pub async fn send_raw(
+        &mut self,
+        method: Method,
+        uri: &str,
+        body: Option<(&str, Vec<u8>)>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
         let mut req = Request::builder().method(method.clone()).uri(uri);
         if !self.cookies.is_empty() {
             let line: Vec<String> = self
@@ -339,9 +370,9 @@ impl Client {
             req = req.header(*n, v);
         }
         let body = match body {
-            Some(b) => {
-                req = req.header(header::CONTENT_TYPE, "application/json");
-                Body::from(b.to_string())
+            Some((mime_type, b)) => {
+                req = req.header(header::CONTENT_TYPE, mime_type);
+                Body::from(b)
             }
             None => Body::empty(),
         };
@@ -360,11 +391,7 @@ impl Client {
             }
         }
         let bytes = body.collect().await.unwrap().to_bytes();
-        Reply {
-            status: parts.status,
-            headers: parts.headers,
-            body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        }
+        (parts.status, parts.headers, bytes.to_vec())
     }
 
     pub async fn get(&mut self, uri: &str) -> Reply {

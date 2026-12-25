@@ -34,6 +34,7 @@ webpki-roots.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
+rustwa-media.workspace = true
 rustwa-provider.workspace = true
 rustwa-session.workspace = true
 rustwa-storage = { workspace = true, features = ["test-support"] }

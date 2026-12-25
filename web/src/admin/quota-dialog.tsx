@@ -6,7 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type Quota, type QuotaChange, type TenantQuotas, updateQuotas } from "@/lib/admin-api";
 import { ApiError } from "@/lib/api";
-import { quotaLabel } from "@/lib/labels";
+import { isByteQuota, quotaLabel } from "@/lib/labels";
 import { useFormatLimit } from "@/lib/use-format-limit";
 import { ReasonField } from "./reason-field";
 
@@ -77,6 +77,13 @@ export function QuotaDialog({
   const [outdated, setOutdated] = useState<unknown>(null);
   const limit = parseLimit(limitText);
 
+  const limitHint = [
+    ...(isByteQuota(quota.key) && limit !== null
+      ? [t("quotas.readable", { size: formatLimit(limit, quota.key) })]
+      : []),
+    ...(limit !== null && limit < quota.used ? [t("quotas.belowUse")] : []),
+  ].join(" ");
+
   const validate = () => {
     const unchanged =
       choice === currentChoice(quota) && (choice !== "number" || limit === quota.override_limit);
@@ -95,7 +102,10 @@ export function QuotaDialog({
   });
 
   const options: { value: Choice; label: string }[] = [
-    { value: "plan", label: t("quotas.usePlan", { limit: formatLimit(quota.plan_limit) }) },
+    {
+      value: "plan",
+      label: t("quotas.usePlan", { limit: formatLimit(quota.plan_limit, quota.key) }),
+    },
     { value: "number", label: t("quotas.useNumber") },
     { value: "unlimited", label: t("quotas.unlimited") },
   ];
@@ -103,7 +113,7 @@ export function QuotaDialog({
   return (
     <ConfirmDialog
       title={t("quotas.editNamed", { name: quotaLabel(t, quota.key) })}
-      description={t("quotas.inUse", { used: formatLimit(quota.used) })}
+      description={t("quotas.inUse", { used: formatLimit(quota.used, quota.key) })}
       confirmLabel={t("common.save")}
       destructive={false}
       validate={validate}
@@ -150,8 +160,8 @@ export function QuotaDialog({
             </fieldset>
             {choice === "number" ? (
               <Field
-                label={t("quotas.number")}
-                hint={limit !== null && limit < quota.used ? t("quotas.belowUse") : undefined}
+                label={isByteQuota(quota.key) ? t("quotas.numberBytes") : t("quotas.number")}
+                hint={limitHint || undefined}
                 error={limitError}
               >
                 {(control) => (

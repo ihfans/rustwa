@@ -30,6 +30,7 @@ rustwa-tenancy = { path = "crates/rustwa-tenancy" }
 rustwa-auth = { path = "crates/rustwa-auth" }
 rustwa-provider = { path = "crates/rustwa-provider" }
 rustwa-events = { path = "crates/rustwa-events" }
+rustwa-media = { path = "crates/rustwa-media" }
 rustwa-messaging = { path = "crates/rustwa-messaging" }
 rustwa-session = { path = "crates/rustwa-session" }
 rustwa-webhooks = { path = "crates/rustwa-webhooks" }
@@ -37,6 +38,7 @@ rustwa-alerts = { path = "crates/rustwa-alerts" }
 rustwa-api = { path = "crates/rustwa-api" }
 
 # --- runtime & async ---
+bytes = "1.9"
 tokio = { version = "1.55", features = ["macros", "rt-multi-thread", "signal", "time", "sync", "net", "process", "fs", "io-util"] }
 tokio-util = { version = "0.7.20" }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }

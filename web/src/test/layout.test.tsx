@@ -22,6 +22,7 @@ describe("dashboard layout", () => {
       "Templates",
       "History",
       "Auto-reply",
+      "Notifications",
       "Webhooks",
       "API Keys",
       "Users",

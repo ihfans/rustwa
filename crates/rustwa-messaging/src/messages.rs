@@ -2,6 +2,7 @@
 
 use rustwa_core::{Error, ErrorCode, new_uuid};
 use rustwa_events::EventType;
+use rustwa_media::MediaFile;
 use rustwa_provider::{CapabilitySet, PhoneNumber, ProviderError, Redacted};
 use rustwa_tenancy::{Page, TenantTx, db_err};
 use serde_json::Value;
@@ -137,6 +138,8 @@ pub struct Message {
     pub sender_name: Option<Redacted<String>>,
     /// Object with a `type`. See [`Content`]; inbound messages have a few more types.
     pub content: Redacted<Value>,
+    /// The file of a media message, also when it was deleted since.
+    pub media: Option<MediaFile>,
     pub reply_to: Option<Uuid>,
     pub status: MessageStatus,
     pub error: Option<MessageError>,
@@ -161,6 +164,7 @@ struct Row {
     counterpart: Option<String>,
     sender_name: Option<String>,
     payload: Value,
+    media_id: Option<Uuid>,
     reply_to_message_id: Option<Uuid>,
     status: String,
     error_code: Option<String>,
@@ -178,18 +182,29 @@ struct Row {
 
 const SELECT: &str = "SELECT m.id, m.session_id, m.conversation_id, m.direction,
         COALESCE(m.sender, CASE WHEN c.kind = 'person' THEN c.address END) AS counterpart,
-        m.sender_name, m.payload, m.reply_to_message_id, m.status, m.error_code, m.error_reason,
+        m.sender_name, m.payload, m.media_id, m.reply_to_message_id, m.status, m.error_code, m.error_reason,
         m.priority, m.attempt_count,
         CASE WHEN m.status = 'QUEUED' THEN m.next_attempt_at END AS next_attempt_at,
         m.expires_at, m.created_at, m.updated_at, m.sent_at, m.delivered_at, m.read_at
     FROM messages m
     JOIN conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id";
 
-impl TryFrom<Row> for Message {
-    type Error = Error;
+/// Messages from rows, together with their files.
+async fn load(tx: &mut TenantTx, rows: Vec<Row>) -> Result<Vec<Message>, Error> {
+    let ids: Vec<Uuid> = rows.iter().filter_map(|r| r.media_id).collect();
+    let files = rustwa_media::files::get_many(tx, &ids).await?;
+    rows.into_iter()
+        .map(|row| {
+            let media = files.iter().find(|f| Some(f.id) == row.media_id).cloned();
+            Message::from_row(row, media)
+        })
+        .collect()
+}
 
-    fn try_from(row: Row) -> Result<Self, Error> {
+impl Message {
+    fn from_row(row: Row, media: Option<MediaFile>) -> Result<Self, Error> {
         Ok(Self {
+            media,
             id: row.id,
             session_id: row.session_id,
             conversation_id: row.conversation_id,
@@ -227,7 +242,9 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Message, Error> {
     .fetch_optional(&mut **tx)
     .await
     .map_err(db_err)?;
-    row.ok_or(ErrorCode::NotFound)?.try_into()
+    let row = row.ok_or(ErrorCode::NotFound)?;
+    let message = load(tx, vec![row]).await?.pop();
+    Ok(message.ok_or(ErrorCode::NotFound)?)
 }
 
 /// Those of the given messages that exist, in no particular order.
@@ -244,7 +261,7 @@ pub(crate) async fn get_many(tx: &mut TenantTx, ids: &[Uuid]) -> Result<Vec<Mess
     .fetch_all(&mut **tx)
     .await
     .map_err(db_err)?;
-    rows.into_iter().map(Message::try_from).collect()
+    load(tx, rows).await
 }
 
 /// What [`list`] returns. `None` = any.
@@ -283,10 +300,7 @@ pub async fn list(
     .fetch_all(&mut **tx)
     .await
     .map_err(db_err)?;
-    let items = rows
-        .into_iter()
-        .map(Message::try_from)
-        .collect::<Result<_, _>>()?;
+    let items = load(tx, rows).await?;
     Ok(Page::from_overfetch(items, limit, |m: &Message| m.id))
 }
 
@@ -392,6 +406,11 @@ pub async fn enqueue(
     if let Some(target) = new.content.reaction_target()? {
         references.reaction_target = external_id(tx, session_id, kind, &address, target).await?;
     }
+    let media_id = new.content.media_id()?;
+    if let Some(media_id) = media_id {
+        let file = rustwa_media::files::attach(tx, media_id).await?;
+        references.media = Some(file.ok_or_else(|| invalid("media_id"))?);
+    }
     let id = new_uuid();
     let message = outbound(id, kind, &address, new.content.clone(), references)?;
     let missing = message.required_capabilities().minus(capabilities);
@@ -404,9 +423,9 @@ pub async fn enqueue(
     sqlx::query(
         "INSERT INTO messages (id, tenant_id, session_id, conversation_id, direction, message_type,
                                payload, reply_to_message_id, status, priority, next_attempt_at,
-                               ttl_seconds, expires_at)
+                               ttl_seconds, expires_at, media_id)
          VALUES ($1, $2, $3, $4, 'outbound', $5, $6, $7, 'QUEUED', $8, now(), $9,
-                 now() + make_interval(secs => $9))",
+                 now() + make_interval(secs => $9), $10)",
     )
     .bind(id)
     .bind(tenant_id)
@@ -417,6 +436,7 @@ pub async fn enqueue(
     .bind(new.reply_to)
     .bind(new.priority.level())
     .bind(i32::try_from(new.ttl_seconds).map_err(Error::internal)?)
+    .bind(media_id)
     .execute(&mut **tx)
     .await
     .map_err(db_err)?;
@@ -431,8 +451,8 @@ pub async fn enqueue(
 /// needs `accept_duplicate`. The caller has locked the session.
 pub async fn retry(tx: &mut TenantTx, id: Uuid, accept_duplicate: bool) -> Result<Message, Error> {
     let tenant_id = tx.tenant_id();
-    let status: String = sqlx::query_scalar(
-        "SELECT status FROM messages WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+    let (status, media_id): (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT status, media_id FROM messages WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(tenant_id)
     .bind(id)
@@ -445,6 +465,11 @@ pub async fn retry(tx: &mut TenantTx, id: Uuid, accept_duplicate: bool) -> Resul
         MessageStatus::Unknown if accept_duplicate => {}
         MessageStatus::Unknown => return Err(ErrorCode::ResultUnknown.into()),
         _ => return Err(conflict("not_retryable")),
+    }
+    if let Some(media_id) = media_id
+        && rustwa_media::files::attach(tx, media_id).await?.is_none()
+    {
+        return Err(conflict("media_deleted"));
     }
     sqlx::query(
         "UPDATE messages

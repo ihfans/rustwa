@@ -114,6 +114,10 @@ pub enum PlatformAccess<'a> {
     SessionLease,
     /// Finding messages that expired in the queue, and removing old idempotency keys.
     MessageHousekeeping,
+    /// Following a link to a media file: its signature names the tenant.
+    MediaLink,
+    /// Removing media files that nobody uses.
+    MediaHousekeeping,
     /// Removing events that are older than the retention period.
     EventRetention,
     /// Finding events and webhook deliveries that are due, and claiming them.
@@ -143,6 +147,8 @@ impl PlatformAccess<'_> {
             PlatformAccess::MailDelivery => "mail_delivery",
             PlatformAccess::SessionLease => "session_lease",
             PlatformAccess::MessageHousekeeping => "message_housekeeping",
+            PlatformAccess::MediaLink => "media_link",
+            PlatformAccess::MediaHousekeeping => "media_housekeeping",
             PlatformAccess::EventRetention => "event_retention",
             PlatformAccess::WebhookDispatch => "webhook_dispatch",
             PlatformAccess::Alerts => "alerts",

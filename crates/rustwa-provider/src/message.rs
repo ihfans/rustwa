@@ -67,6 +67,30 @@ pub enum MediaKind {
     Sticker,
 }
 
+impl MediaKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Document => "document",
+            Self::Sticker => "sticker",
+        }
+    }
+
+    pub fn from_name(raw: &str) -> Option<Self> {
+        [
+            Self::Image,
+            Self::Video,
+            Self::Audio,
+            Self::Document,
+            Self::Sticker,
+        ]
+        .into_iter()
+        .find(|k| k.as_str() == raw)
+    }
+}
+
 /// A media file. It is always handed over as bytes: a provider never fetches a URL, so a request
 /// cannot make the server open a connection of the caller's choice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +197,16 @@ impl OutboundMessage {
 
     /// Limits that hold for every provider.
     pub fn validate(&self) -> Result<(), ProviderError> {
+        if let Content::Media(media) = &self.content
+            && (media.data.is_empty() || media.data.len() > MAX_MEDIA_BYTES)
+        {
+            return Err(invalid("media_size_invalid"));
+        }
+        self.validate_without_media()
+    }
+
+    /// [`Self::validate`] for a message whose media file is still to be loaded.
+    pub fn validate_without_media(&self) -> Result<(), ProviderError> {
         if let Recipient::Group(id) = &self.to {
             check_text(id, MAX_ID_CHARS, "group_invalid")?;
         }
@@ -183,9 +217,6 @@ impl OutboundMessage {
             Content::Text(body) => check_text(body, MAX_TEXT_CHARS, "text_invalid"),
             Content::Media(media) => {
                 check_text(&media.mime_type, MAX_NAME_CHARS, "mime_type_invalid")?;
-                if media.data.is_empty() || media.data.len() > MAX_MEDIA_BYTES {
-                    return Err(invalid("media_size_invalid"));
-                }
                 if let Some(name) = &media.file_name {
                     check_text(name, MAX_NAME_CHARS, "file_name_invalid")?;
                 }

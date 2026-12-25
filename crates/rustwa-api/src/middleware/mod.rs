@@ -57,7 +57,12 @@ pub async fn request_context(
         info_span!("http_request", request_id = %request_id, method = %method, route = %route);
 
     let timeout = state.config().request_timeout();
-    let max_body = state.config().max_body_bytes;
+    // The upload handler counts the bytes itself, in case the header is missing or wrong.
+    let max_body = if route == crate::routes::media::UPLOAD_PATH {
+        state.config().media_max_bytes
+    } else {
+        state.config().max_body_bytes
+    };
     let too_large = req
         .headers()
         .get(header::CONTENT_LENGTH)

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use common::{World, config};
 use rustwa_core::{Error, ErrorCode, IdPrefix, PrefixedId, new_uuid};
+use rustwa_media::{MediaService, Scanner, Store};
 use rustwa_messaging::messages::{
     self, Direction, Filter, Message, MessageStatus as M, NewMessage, Priority, Target,
 };
@@ -16,8 +17,8 @@ use rustwa_provider::sandbox::numbers;
 use rustwa_provider::{
     Accepted, BoxFuture, Capability, CapabilitySet, CloseReason, ConnectRequest, Connected,
     Connection, ConnectionStatus, DeliveryStatus, DeliveryUpdate, DisconnectMode, EventSender,
-    InboundContent, InboundMessage, OutboundMessage, Provider, ProviderError, ProviderErrorCode,
-    ProviderEvent, ProviderType, SendOutcome, event_channel,
+    InboundContent, InboundMessage, Media, MediaKind, OutboundMessage, Provider, ProviderError,
+    ProviderErrorCode, ProviderEvent, ProviderType, SendOutcome, event_channel,
 };
 use rustwa_session::sessions::{self, SessionStatus as S};
 use rustwa_tenancy::tenant_tx;
@@ -460,18 +461,18 @@ async fn duplicates_are_dropped_only_for_the_same_sender() {
     let mut tx = tenant_tx(&w.app, &w.ctx).await.unwrap();
     let (a, b) = (person(1), person(2));
     assert!(
-        queue::receive(&mut tx, session, &message(&a, hi()))
+        queue::receive(&mut tx, session, &message(&a, hi()), None)
             .await
             .unwrap()
     );
     assert!(
-        !queue::receive(&mut tx, session, &message(&a, hi()))
+        !queue::receive(&mut tx, session, &message(&a, hi()), None)
             .await
             .unwrap()
     );
     // Somebody else in the group cannot suppress a message by using its ID.
     assert!(
-        queue::receive(&mut tx, session, &message(&b, hi()))
+        queue::receive(&mut tx, session, &message(&b, hi()), None)
             .await
             .unwrap()
     );
@@ -485,7 +486,11 @@ async fn duplicates_are_dropped_only_for_the_same_sender() {
         OffsetDateTime::now_utc(),
     )
     .in_group("group-1".into());
-    assert!(queue::receive(&mut tx, session, &reaction).await.unwrap());
+    assert!(
+        queue::receive(&mut tx, session, &reaction, None)
+            .await
+            .unwrap()
+    );
     tx.commit().await.unwrap();
 
     let inbox = w.inbox().await;
@@ -772,5 +777,37 @@ async fn messages_expire_and_end_with_their_session() {
     );
     let missing = PrefixedId::from_uuid(IdPrefix::Message, new_uuid()).to_string();
     assert!(missing.starts_with("msg_"));
+    w.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_stuck_scanner_costs_the_file_but_no_message() {
+    let mut w = World::new().await;
+    // Accepts connections and never answers.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let scanner = Scanner::new(silent.local_addr().unwrap().to_string());
+    let files = tempfile::tempdir().unwrap();
+    let store = Store::Local(files.path().to_owned());
+    w.media = Arc::new(MediaService::new(w.app.clone(), store, Some(scanner), 1024));
+    let running = w.start("w1");
+    let session = w.paired().await;
+    let control = w.sandbox.control(session).unwrap();
+    let from = || person(1).parse().unwrap();
+    for _ in 0..3 {
+        let media = Media {
+            kind: MediaKind::Document,
+            mime_type: "text/plain".into(),
+            data: Arc::<[u8]>::from(&b"hello"[..]).into(),
+            file_name: None,
+            caption: None,
+        };
+        control.receive_media(from(), media);
+    }
+    control.receive_text(from(), None, "after the files");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(w.inbox().await.len(), 0, "the first file is being checked");
+    running.stop().await;
+    let inbox = w.inbox().await;
+    assert_eq!(inbox.len(), 4);
     w.cleanup().await;
 }

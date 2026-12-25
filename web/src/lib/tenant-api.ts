@@ -94,6 +94,10 @@ export const tenantKeys = {
   webhookList: (tenantId: string) => ["tenant", tenantId, "webhooks", "list"] as const,
   webhookEventTypes: (tenantId: string) => ["tenant", tenantId, "webhook-event-types"] as const,
   webhook: (tenantId: string, id: string) => ["tenant", tenantId, "webhooks", id] as const,
+  notifications: (tenantId: string) => ["tenant", tenantId, "notifications"] as const,
+  unreadCount: (tenantId: string) => ["tenant", tenantId, "notifications-unread"] as const,
+  notificationChannels: (tenantId: string) =>
+    ["tenant", tenantId, "notification-channels"] as const,
 };
 
 export function fetchMembers(cursor: string | null, signal?: AbortSignal): Promise<Page<Member>> {

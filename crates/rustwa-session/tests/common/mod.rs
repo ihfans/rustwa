@@ -8,6 +8,7 @@ use base64::Engine as _;
 use rustwa_core::new_uuid;
 use rustwa_crypto::{FileKms, KeyManagementProvider, MasterKey};
 use rustwa_jobs::BackoffPolicy;
+use rustwa_media::{MediaService, Store};
 use rustwa_provider::sandbox::{PairingScript, SandboxConfig, SandboxProvider};
 use rustwa_provider::{Provider, ProviderRegistry, ProviderType, StaticSwitch};
 use rustwa_session::sessions::{self, NewSession, Session, SessionStatus as S};
@@ -26,6 +27,8 @@ pub struct World {
     pub ctx: TenantContext,
     pub sandbox: Arc<SandboxProvider>,
     pub switch: Arc<StaticSwitch>,
+    pub media: Arc<MediaService>,
+    _files: tempfile::TempDir,
 }
 
 pub struct Running {
@@ -89,6 +92,8 @@ impl World {
             .context()
             .clone();
         drop(tx);
+        let files = tempfile::tempdir().unwrap();
+        let store = Store::Local(files.path().to_owned());
         let encoded = base64::engine::general_purpose::STANDARD.encode([7; 32]);
         Self {
             kms: Arc::new(FileKms::new(
@@ -104,6 +109,8 @@ impl World {
                 ..SandboxConfig::default()
             })),
             switch: Arc::default(),
+            media: Arc::new(MediaService::new(app.clone(), store, None, 1024 * 1024)),
+            _files: files,
             db,
             app,
             ctx,
@@ -114,7 +121,13 @@ impl World {
         let mut registry = ProviderRegistry::new(self.switch.clone());
         registry.register(provider);
         let kms: Arc<dyn KeyManagementProvider> = self.kms.clone();
-        let supervisor = Supervisor::new(self.app.clone(), kms, Arc::new(registry), config);
+        let supervisor = Supervisor::new(
+            self.app.clone(),
+            kms,
+            Arc::new(registry),
+            self.media.clone(),
+            config,
+        );
         let stop = CancellationToken::new();
         Running {
             task: tokio::spawn(supervisor.run(stop.clone())),

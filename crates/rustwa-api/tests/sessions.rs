@@ -18,6 +18,7 @@ fn supervise(f: &Fixture) -> (CancellationToken, JoinHandle<()>) {
         f.state.pool().clone(),
         common::kms(),
         Arc::clone(&f.providers),
+        Arc::clone(&f.media),
         SupervisorConfig::new(10),
     );
     let stop = CancellationToken::new();

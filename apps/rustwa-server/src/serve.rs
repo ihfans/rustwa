@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 use crate::keys::{self, MasterKeys};
-use crate::{audit_cmd, build_info, mail};
+use crate::{audit_cmd, build_info, mail, media};
 
 /// Interval pengecekan token setup kedaluwarsa (diterbitkan ulang bila perlu).
 const SETUP_TOKEN_REFRESH: Duration = Duration::from_secs(60);
@@ -284,7 +284,7 @@ pub async fn run(config: Config) -> Result<()> {
     spawn_signal_handler(shutdown.clone());
 
     let config = Arc::new(config);
-    let master_keys = MasterKeys::load(&config)?;
+    let mut master_keys = MasterKeys::load(&config)?;
     if master_keys.is_none() {
         warn!(
             "RUSTWA_MASTER_KEY_FILE is not set; authenticator apps cannot be enrolled and sessions cannot be connected"
@@ -295,6 +295,8 @@ pub async fn run(config: Config) -> Result<()> {
     }
     let kms = master_keys.as_ref().map(|k| k.kms.clone());
     let providers = Arc::new(provider_registry(&config));
+    let link_key = master_keys.as_mut().and_then(|k| k.media_link_key.take());
+    let media = media::service(&config, pool.clone(), link_key)?;
     let state = AppState::new(
         pool.clone(),
         config.clone(),
@@ -302,7 +304,8 @@ pub async fn run(config: Config) -> Result<()> {
         build,
         kms.clone(),
         providers.clone(),
-    );
+    )
+    .with_media(media.clone());
     if config.mode.runs_api() && !state.auth().passkeys_available() {
         warn!(
             "passkeys are unavailable at {}; /admin needs one. Set RUSTWA_PUBLIC_URL to an https:// address with a host name",
@@ -442,13 +445,15 @@ pub async fn run(config: Config) -> Result<()> {
         tokio::spawn(monitor.run(shutdown.clone()));
         if let Some(kms) = kms {
             session_config.shutdown_grace = config.shutdown_grace();
-            let supervisor = Supervisor::new(pool.clone(), kms, providers, session_config);
+            let supervisor =
+                Supervisor::new(pool.clone(), kms, providers, media.clone(), session_config);
             let stop = shutdown.clone();
             tasks.spawn(async move {
                 supervisor.run(stop).await;
                 Ok("session supervisor")
             });
         }
+        tokio::spawn(media.housekeeping(shutdown.clone()));
         tokio::spawn(rustwa_events::retention::run(
             pool.clone(),
             config.events_retention(),

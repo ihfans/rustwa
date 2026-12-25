@@ -120,6 +120,15 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub storage_backend: StorageBackend,
     pub storage_bucket: Option<String>,
+    /// Address of an S3 compatible service. Unset = Amazon S3 in `storage_region`.
+    pub storage_endpoint: Option<String>,
+    pub storage_region: String,
+    pub storage_access_key_id: Option<String>,
+    pub storage_secret_access_key_file: Option<PathBuf>,
+    /// Largest media file, uploaded or received.
+    pub media_max_bytes: usize,
+    /// ClamAV daemon that checks media files, `tcp://host:port`. Unset = no check.
+    pub malware_scan_url: Option<String>,
     /// File master key (KEK): 32 byte acak dalam base64. Wajib di production.
     pub master_key_file: Option<PathBuf>,
     /// Second master key while the master key is being changed: only opens what it protects,
@@ -208,6 +217,12 @@ impl Default for Config {
             data_dir: PathBuf::from("./data"),
             storage_backend: StorageBackend::Local,
             storage_bucket: None,
+            storage_endpoint: None,
+            storage_region: "us-east-1".into(),
+            storage_access_key_id: None,
+            storage_secret_access_key_file: None,
+            media_max_bytes: 16 * 1024 * 1024,
+            malware_scan_url: None,
             master_key_file: None,
             secondary_master_key_file: None,
             allow_unreadable_keys: false,
@@ -253,6 +268,28 @@ pub struct Overrides {
     pub port: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub insecure_allow_http: Option<bool>,
+}
+
+/// Bucket for media files.
+#[derive(Debug, Clone)]
+pub struct S3Settings {
+    pub endpoint: url::Url,
+    pub bucket: String,
+    pub region: String,
+    pub access_key_id: String,
+    pub secret_access_key: SecretString,
+}
+
+/// Contents of a secret file without the line end.
+fn read_secret(path: &Path, name: &str) -> Result<SecretString, ConfigError> {
+    let invalid = |m: String| ConfigError::Invalid(vec![m]);
+    let mut raw = std::fs::read_to_string(path)
+        .map_err(|e| invalid(format!("cannot read {name} {}: {e}", path.display())))?;
+    raw.truncate(raw.trim_end_matches(['\r', '\n']).len());
+    if raw.is_empty() {
+        return Err(invalid(format!("{name} is empty")));
+    }
+    Ok(raw.into())
 }
 
 /// Error konfigurasi.
@@ -341,12 +378,7 @@ impl Config {
                 problems.push("DATABASE_URL must start with postgres:// or postgresql://".into());
             }
         }
-        if self.storage_backend == StorageBackend::S3
-            && self.storage_bucket.as_deref().is_none_or(str::is_empty)
-        {
-            problems
-                .push("RUSTWA_STORAGE_BUCKET is required when RUSTWA_STORAGE_BACKEND=s3".into());
-        }
+        self.validate_media(&mut problems);
         if self.data_dir.as_os_str().is_empty() {
             problems.push("RUSTWA_DATA_DIR must not be empty".into());
         }
@@ -475,6 +507,94 @@ impl Config {
         }
     }
 
+    fn validate_media(&self, problems: &mut Vec<String>) {
+        if !(64 * 1024..=100 * 1024 * 1024).contains(&self.media_max_bytes) {
+            problems.push("RUSTWA_MEDIA_MAX_BYTES must be between 65536 and 104857600".into());
+        }
+        if non_empty(&self.malware_scan_url).is_some() && self.malware_scan_address().is_none() {
+            problems.push("RUSTWA_MALWARE_SCAN_URL must look like tcp://clamav:3310".into());
+        }
+        if self.storage_backend != StorageBackend::S3 {
+            return;
+        }
+        let is_plain = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-.".contains(&b))
+        };
+        match non_empty(&self.storage_bucket) {
+            None => problems
+                .push("RUSTWA_STORAGE_BUCKET is required when RUSTWA_STORAGE_BACKEND=s3".into()),
+            // It becomes part of the path.
+            Some(bucket) if !is_plain(bucket) || bucket.starts_with('.') => problems.push(
+                "RUSTWA_STORAGE_BUCKET may contain lowercase letters, digits, dots and hyphens"
+                    .into(),
+            ),
+            Some(_) => {}
+        }
+        if !is_plain(&self.storage_region) {
+            problems.push("RUSTWA_STORAGE_REGION is not a region like us-east-1".into());
+        }
+        if self.storage_endpoint_url().is_none() {
+            problems.push(
+                "RUSTWA_STORAGE_ENDPOINT must be an origin like https://s3.example.com".into(),
+            );
+        }
+        if non_empty(&self.storage_access_key_id).is_none()
+            || self.storage_secret_access_key_file.is_none()
+        {
+            problems.push(
+                "RUSTWA_STORAGE_ACCESS_KEY_ID and RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE are \
+                 required when RUSTWA_STORAGE_BACKEND=s3"
+                    .into(),
+            );
+        }
+    }
+
+    fn storage_endpoint_url(&self) -> Option<url::Url> {
+        let default = format!("https://s3.{}.amazonaws.com", self.storage_region);
+        let raw = non_empty(&self.storage_endpoint).unwrap_or(&default);
+        url::Url::parse(raw).ok().filter(|u| {
+            matches!(u.scheme(), "http" | "https")
+                && u.has_host()
+                && u.path() == "/"
+                && u.query().is_none()
+                && u.username().is_empty()
+                && u.password().is_none()
+        })
+    }
+
+    /// Settings of the bucket for media files.
+    pub fn s3_settings(&self) -> Result<S3Settings, ConfigError> {
+        let missing = |name: &str| ConfigError::Invalid(vec![format!("{name} is not usable")]);
+        let path = self
+            .storage_secret_access_key_file
+            .as_ref()
+            .ok_or_else(|| missing("RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE"))?;
+        Ok(S3Settings {
+            endpoint: self
+                .storage_endpoint_url()
+                .ok_or_else(|| missing("RUSTWA_STORAGE_ENDPOINT"))?,
+            bucket: non_empty(&self.storage_bucket)
+                .ok_or_else(|| missing("RUSTWA_STORAGE_BUCKET"))?
+                .to_owned(),
+            region: self.storage_region.clone(),
+            access_key_id: non_empty(&self.storage_access_key_id)
+                .ok_or_else(|| missing("RUSTWA_STORAGE_ACCESS_KEY_ID"))?
+                .to_owned(),
+            secret_access_key: read_secret(path, "RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE")?,
+        })
+    }
+
+    /// Host and port of the malware scanner.
+    pub fn malware_scan_address(&self) -> Option<String> {
+        let url = url::Url::parse(non_empty(&self.malware_scan_url)?).ok()?;
+        if url.scheme() != "tcp" || !matches!(url.path(), "" | "/") {
+            return None;
+        }
+        Some(format!("{}:{}", url.host_str()?, url.port()?))
+    }
+
     fn validate_admin_listener(&self, problems: &mut Vec<String>) {
         let admin_url = non_empty(&self.admin_url);
         let Some(bind) = non_empty(&self.admin_bind) else {
@@ -587,6 +707,15 @@ impl Config {
         if self.is_production() && self.mode.runs_api() && !self.rate_limit_enabled {
             out.push("RUSTWA_RATE_LIMIT_ENABLED=false: API requests are not rate limited".into());
         }
+        if self.is_production()
+            && self.storage_backend == StorageBackend::S3
+            && self
+                .storage_endpoint
+                .as_deref()
+                .is_some_and(|u| u.starts_with("http://"))
+        {
+            out.push("RUSTWA_STORAGE_ENDPOINT is not HTTPS: media files travel unencrypted".into());
+        }
         if self.env != Environment::Production && self.public_url.is_none() {
             out.push("RUSTWA_PUBLIC_URL is not set (fine for local development)".into());
         }
@@ -645,18 +774,7 @@ impl Config {
         let Some(path) = &self.smtp_password_file else {
             return Ok(None);
         };
-        let invalid = |m: String| ConfigError::Invalid(vec![m]);
-        let mut raw = std::fs::read_to_string(path).map_err(|e| {
-            invalid(format!(
-                "cannot read RUSTWA_SMTP_PASSWORD_FILE {}: {e}",
-                path.display()
-            ))
-        })?;
-        raw.truncate(raw.trim_end_matches(['\r', '\n']).len());
-        if raw.is_empty() {
-            return Err(invalid("RUSTWA_SMTP_PASSWORD_FILE is empty".into()));
-        }
-        Ok(Some(raw.into()))
+        read_secret(path, "RUSTWA_SMTP_PASSWORD_FILE").map(Some)
     }
 
     /// Validasi file secret (dibaca dari disk) - dipanggil saat startup `serve`.
@@ -682,6 +800,12 @@ impl Config {
         if let Some(path) = &self.smtp_password_file {
             warnings.extend(
                 check_permissions(path, "RUSTWA_SMTP_PASSWORD_FILE")
+                    .map_err(|m| ConfigError::Invalid(vec![m]))?,
+            );
+        }
+        if let Some(path) = &self.storage_secret_access_key_file {
+            warnings.extend(
+                check_permissions(path, "RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE")
                     .map_err(|m| ConfigError::Invalid(vec![m]))?,
             );
         }
@@ -946,7 +1070,7 @@ mod tests {
             jail.set_env("RUSTWA_MODE", "worker");
             jail.set_env("RUSTWA_METRICS_ENABLED", "false");
             jail.set_env("RUSTWA_WORKER_CONCURRENCY", "3");
-            jail.set_env("DATABASE_URL", "postgres://u:secret@localhost/db");
+            jail.set_env("DATABASE_URL", "postgres://u:hunter2@localhost/db");
             let c = load_in_jail().unwrap();
             assert_eq!(c.port, 9090);
             assert_eq!(c.mode, Mode::Worker);
@@ -954,10 +1078,10 @@ mod tests {
             assert_eq!(c.worker_concurrency, 3);
             assert_eq!(
                 c.require_database_url().unwrap().expose(),
-                "postgres://u:secret@localhost/db"
+                "postgres://u:hunter2@localhost/db"
             );
             // Debug tidak membocorkan password.
-            assert!(!format!("{c:?}").contains("secret"));
+            assert!(!format!("{c:?}").contains("hunter2"));
             Ok(())
         });
     }
@@ -1238,12 +1362,44 @@ mod tests {
     }
 
     #[test]
+    fn media_settings_are_checked() {
+        let ok = |change: fn(&mut Config)| {
+            let mut c = Config {
+                storage_backend: StorageBackend::S3,
+                storage_bucket: Some("media".into()),
+                storage_access_key_id: Some("id".into()),
+                storage_secret_access_key_file: Some("/run/secrets/s3".into()),
+                ..Config::default()
+            };
+            change(&mut c);
+            c.validate().is_ok()
+        };
+        assert!(ok(|_| ()));
+        assert!(ok(|c| c.storage_endpoint = Some("http://minio:9000".into())));
+        assert!(!ok(
+            |c| c.storage_endpoint = Some("https://s3.example.com/x".into())
+        ));
+        assert!(!ok(
+            |c| c.storage_endpoint = Some("https://a:b@s3.example.com".into())
+        ));
+        assert!(!ok(|c| c.storage_bucket = Some("../etc".into())));
+        assert!(!ok(|c| c.media_max_bytes = 1));
+        assert!(!ok(|c| c.malware_scan_url = Some("http://clamav".into())));
+        assert!(ok(|c| c.malware_scan_url = Some("tcp://clamav:3310".into())));
+        assert!(ok(|c| c.malware_scan_url = Some(String::new())));
+    }
+
+    #[test]
     fn storage_backend_s3_requires_bucket() {
         Jail::expect_with(|jail| {
             jail.set_env("RUSTWA_STORAGE_BACKEND", "s3");
             let p = problems(load_in_jail().unwrap_err());
             assert!(p.iter().any(|m| m.contains("RUSTWA_STORAGE_BUCKET")));
             jail.set_env("RUSTWA_STORAGE_BUCKET", "media");
+            let p = problems(load_in_jail().unwrap_err());
+            assert!(p.iter().any(|m| m.contains("RUSTWA_STORAGE_ACCESS_KEY_ID")));
+            jail.set_env("RUSTWA_STORAGE_ACCESS_KEY_ID", "rustwa");
+            jail.set_env("RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE", "/run/secrets/s3");
             jail.set_env("RUSTWA_DATA_DIR", "/var/lib/rustwa");
             let c = load_in_jail().unwrap();
             assert_eq!(c.storage_backend, StorageBackend::S3);

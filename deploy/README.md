@@ -83,6 +83,27 @@ rustwa-server user password-link --email person@example.com
 
 A password reset ends all sessions of the account and does not remove second factors.
 
+## Media files
+
+Uploaded and received files are kept in `RUSTWA_DATA_DIR`, readable by the server account only. For a bucket in an S3 compatible service instead:
+
+```sh
+RUSTWA_STORAGE_BACKEND=s3
+RUSTWA_STORAGE_BUCKET=rustwa-media
+RUSTWA_STORAGE_ENDPOINT=https://s3.example.com   # leave out for Amazon S3
+RUSTWA_STORAGE_REGION=us-east-1
+RUSTWA_STORAGE_ACCESS_KEY_ID=...
+RUSTWA_STORAGE_SECRET_ACCESS_KEY_FILE=/run/secrets/storage_secret_access_key
+```
+
+- `api` and `worker` processes on different hosts need the same directory (a shared volume) or a bucket. Set the same values for all of them.
+- Keep the bucket private. RustWa hands out the files itself, also for signed links. It needs to read, write and delete objects.
+- RustWa does not encrypt the files. Use an encrypted disk, or encryption in the storage service.
+- **`rustwa-server backup` covers the database only.** Back up the directory or the bucket as well.
+- `RUSTWA_MALWARE_SCAN_URL=tcp://clamav:3310` checks every file with a ClamAV daemon. While the daemon does not answer, uploads are refused, and received files are dropped while their messages are kept. Its `StreamMaxLength` must be at least `RUSTWA_MEDIA_MAX_BYTES`. Without a scanner, files are only checked for their type.
+- Files that no message uses are deleted after a day. Files that messages use stay until someone deletes them.
+- A reverse proxy must allow request bodies of `RUSTWA_MEDIA_MAX_BYTES` (`client_max_body_size` in nginx).
+
 ## Database roles (PostgreSQL outside Compose)
 
 ```sh

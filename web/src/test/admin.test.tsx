@@ -67,7 +67,7 @@ describe("tenant quotas", () => {
     await open([
       quota({ overridden: true, override_limit: 3, effective_limit: 3 }),
       quota({ key: "max_api_keys", plan_limit: null, effective_limit: null, used: 900 }),
-      quota({ key: "max_media_bytes", used: 10 }),
+      quota({ key: "max_paper_planes", used: 10 }),
     ]);
     const cells = (key: string) =>
       within(row(key))
@@ -76,9 +76,9 @@ describe("tenant quotas", () => {
         .map((cell) => cell.textContent);
     expect(cells("max_users")).toEqual(["4Over the limit", "3", "10", "3"]);
     expect(cells("max_api_keys")).toEqual(["900", "Unlimited", "Unlimited", "None"]);
-    expect(within(row("max_media_bytes")).getByText("max media bytes")).toBeInTheDocument();
+    expect(within(row("max_paper_planes")).getByText("max paper planes")).toBeInTheDocument();
     // Exactly at the limit is not over it.
-    expect(cells("max_media_bytes")[0]).toBe("10");
+    expect(cells("max_paper_planes")[0]).toBe("10");
     expect(screen.getByText("Plan: Starter")).toBeInTheDocument();
   });
 
@@ -107,6 +107,41 @@ describe("tenant quotas", () => {
     expect(sent(fetchMock, "PATCH")).toEqual([{ ...expected, reason: "Contract change" }]);
     // The answer replaces what is shown.
     expect(within(row("max_users")).getByText("5")).toBeInTheDocument();
+  });
+
+  it("shows media storage in readable units and takes the limit in bytes", async () => {
+    const gib = 1_024 ** 3;
+    const { fetchMock, user } = await open([
+      quota({
+        key: "max_media_bytes",
+        plan_limit: 5 * gib,
+        effective_limit: 5 * gib,
+        used: 1.5 * gib,
+      }),
+    ]);
+    const cells = within(row("max_media_bytes")).getAllByRole("cell");
+    expect(cells.slice(0, 4).map((cell) => cell.textContent)).toEqual([
+      "Media storagemax_media_bytes",
+      "1.5 GiB",
+      "5 GiB",
+      "5 GiB",
+    ]);
+    await user.click(screen.getByRole("button", { name: "Change limit: Media storage" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("radio", { name: "Use the plan limit (5 GiB)" })).toBeChecked();
+    await user.click(dialog.getByRole("radio", { name: "Set a number" }));
+    const limit = dialog.getByLabelText("Limit in bytes");
+    expect(limit).toHaveValue(String(5 * gib));
+    await user.clear(limit);
+    await user.type(limit, "1048576");
+    expect(limit).toHaveAccessibleDescription(/This is 1 MiB\..*below what is in use/);
+    await user.type(dialog.getByLabelText("Reason"), "Why");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent(fetchMock, "PATCH")).toEqual([
+        { set: { max_media_bytes: 1_048_576 }, reset: [], reason: "Why" },
+      ]),
+    );
   });
 
   it("checks the input before sending and focuses the first problem", async () => {

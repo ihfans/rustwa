@@ -117,15 +117,19 @@ export async function requestPairingCode(id: string, phoneNumber: string): Promi
   await post(`${sessionPath(id)}/pairing-code`, { phone_number: phoneNumber });
 }
 
-export async function sendTextMessage(
+export type MessageContent =
+  | { type: "text"; body: string }
+  | { type: "media"; media_id: string; caption: string | null; send_as: null };
+
+export async function sendMessage(
   sessionId: string,
-  input: { to: string; body: string },
+  input: { to: string; content: MessageContent },
   idempotencyKey: string,
 ): Promise<Message> {
   const res = await apiRequest<Message>(`${sessionPath(sessionId)}/messages`, {
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
-    body: { to: input.to, content: { type: "text", body: input.body } },
+    body: input,
   });
   return res.data;
 }

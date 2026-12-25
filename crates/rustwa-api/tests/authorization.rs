@@ -63,6 +63,11 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
         ("GET /v1/messages", MESSAGES),
         ("GET /v1/messages/{id}", MESSAGES),
         ("POST /v1/messages/{id}/retry", MESSAGES),
+        ("POST /v1/media", MESSAGES),
+        ("GET /v1/media/{id}", MESSAGES),
+        ("DELETE /v1/media/{id}", MESSAGES),
+        ("GET /v1/media/{id}/content", MESSAGES),
+        ("POST /v1/media/{id}/link", MESSAGES),
         ("GET /v1/conversations", MESSAGES),
         ("GET /v1/conversations/{id}", MESSAGES),
         ("GET /v1/conversations/{id}/messages", MESSAGES),
@@ -119,6 +124,7 @@ const WITHOUT_SESSION: &[&str] = &[
     "POST /v1/auth/password/reset",
     "POST /v1/auth/invitations/lookup",
     "POST /v1/auth/invitations/register",
+    "GET /v1/media-links/{token}",
 ];
 
 fn name(d: &RouteDecl) -> String {
@@ -137,6 +143,7 @@ fn key_routes(route: &str) -> bool {
         || [
             " /v1/sessions",
             " /v1/messages",
+            " /v1/media",
             " /v1/conversations",
             " /v1/webhooks",
             " /v1/notification-channels",
@@ -161,6 +168,8 @@ fn concrete(d: &RouteDecl) -> String {
         IdPrefix::Session
     } else if d.path.starts_with("/v1/messages/") {
         IdPrefix::Message
+    } else if d.path.starts_with("/v1/media/") {
+        IdPrefix::Media
     } else if d.path.starts_with("/v1/conversations/") {
         IdPrefix::Conversation
     } else if d.path.starts_with("/v1/webhooks/") {

@@ -16,7 +16,14 @@
     "actions": "Actions",
     "never": "Never",
     "created": "Created",
-    "ip": "IP address"
+    "ip": "IP address",
+    "bytes": {
+      "b": "{{value}} B",
+      "kib": "{{value}} KiB",
+      "mib": "{{value}} MiB",
+      "gib": "{{value}} GiB",
+      "tib": "{{value}} TiB"
+    }
   },
   "theme": {
     "toggle": "Toggle theme",
@@ -47,7 +54,8 @@
     "usage": "Usage",
     "settings": "Settings",
     "status": "System status",
-    "audit": "Audit log"
+    "audit": "Audit log",
+    "notifications": "Notifications"
   },
   "admin": {
     "title": "Super Admin Panel",
@@ -429,6 +437,9 @@
     },
     "approval": {
       "decide": "Decide on approvals"
+    },
+    "notification": {
+      "manage": "Manage notification channels"
     }
   },
   "forbidden": {
@@ -588,9 +599,12 @@
       "max_users": "Users",
       "max_api_keys": "API keys",
       "max_sessions": "WhatsApp sessions",
-      "max_webhooks": "Webhooks"
+      "max_webhooks": "Webhooks",
+      "max_media_bytes": "Media storage"
     },
-    "unknown": "This server does not know this quota. Reload the page."
+    "unknown": "This server does not know this quota. Reload the page.",
+    "numberBytes": "Limit in bytes",
+    "readable": "This is {{size}}."
   },
   "adminUsers": {
     "description": "Every account on this instance.",
@@ -796,7 +810,15 @@
       "READ": "The recipient opened the message.",
       "FAILED": "The message was not sent.",
       "UNKNOWN": "The connection broke at the wrong moment, so nobody knows whether the message was sent. Ask the recipient before you send it again, or they may get it twice."
-    }
+    },
+    "file": "File (optional)",
+    "fileHint": "Image, video, audio, PDF, Office document, text or CSV, up to {{size}}.",
+    "fileRequired": "Choose a file.",
+    "removeFile": "Remove file",
+    "caption": "Caption (optional)",
+    "bodyOrFile": "Write a message or choose a file.",
+    "uploading": "Uploading the file…",
+    "uploadFailed": "The file was not uploaded"
   },
   "reportedErrors": {
     "PROVIDER_DISABLED": "The provider is turned off.",
@@ -820,7 +842,16 @@
     "HTTP_STATUS": "The receiver answered with an error.",
     "REDIRECT": "The receiver redirects, which is not followed. Use the final address.",
     "WEBHOOK_DISABLED": "Given up because the webhook was turned off.",
-    "NOT_SUBSCRIBED": "Given up because the webhook no longer subscribes to this event."
+    "NOT_SUBSCRIBED": "Given up because the webhook no longer subscribes to this event.",
+    "BOT_TOKEN_INVALID": "Telegram does not know this bot token. Replace it with a valid one.",
+    "CHAT_NOT_FOUND": "Telegram does not find this chat. Add the bot to it, or send the bot a message first.",
+    "BOT_BLOCKED": "The bot was blocked or removed from the chat.",
+    "TELEGRAM_UNAVAILABLE": "Telegram does not answer properly at the moment.",
+    "REJECTED": "Telegram rejected the message.",
+    "RATE_LIMITED": "Telegram asks to slow down.",
+    "MAIL_REFUSED": "The mail server refused the message.",
+    "MAIL_UNAVAILABLE": "The mail server could not be reached.",
+    "MAIL_NOT_CONFIGURED": "No mail server is set up on this instance."
   },
   "webhooks": {
     "description": "Addresses of your applications that receive events as they happen.",
@@ -909,5 +940,97 @@
       "credentials_not_allowed": "The address must not contain a user name or password.",
       "address_not_allowed": "This server does not send to this address, for example because it is internal."
     }
+  },
+  "media": {
+    "unsupportedType": "Files of this type cannot be sent.",
+    "typeMismatch": "The content of this file does not match its type. Check that the file name has the right ending.",
+    "tooLarge": "This file is larger than 16 MiB.",
+    "tooLargeForServer": "This file is larger than this server allows.",
+    "empty": "This file is empty.",
+    "malware": "The virus scan found something harmful in this file, so it was not stored.",
+    "tooManyPixels": "This image has too many pixels. Make it smaller and try again.",
+    "quota": "The media storage of this workspace is full."
+  },
+  "notifications": {
+    "description": "What happened to the sessions and webhooks of this workspace.",
+    "empty": "No notifications yet.",
+    "markAllRead": "Mark all as read",
+    "unread": "New",
+    "bell_one": "Notifications, {{count}} unread",
+    "bell_other": "Notifications, {{count}} unread",
+    "severities": {
+      "info": "Information",
+      "warning": "Warning",
+      "critical": "Urgent"
+    },
+    "events": {
+      "session": {
+        "disconnected": "Session disconnected",
+        "action_required": "Session needs attention",
+        "recovered": "Session connected again"
+      },
+      "webhook": {
+        "disabled": "Webhook turned off after failures"
+      }
+    }
+  },
+  "notificationChannels": {
+    "title": "Notification channels",
+    "description": "Get told by email or Telegram when something needs attention.",
+    "back": "All notifications",
+    "empty": "No notification channels yet.",
+    "full": "A workspace can have at most {{max}} channels. Delete one to add another.",
+    "create": "Create channel",
+    "createSubmit": "Create",
+    "editTitle": "Edit channel",
+    "actionNamed": "{{action}}: {{name}}",
+    "name": "Name",
+    "nameHint": "For example the person or team who gets the messages.",
+    "nameRequired": "Name is required.",
+    "type": "Type",
+    "types": {
+      "email": "Email",
+      "telegram": "Telegram"
+    },
+    "destination": "Destination",
+    "events": "Notify about",
+    "eventsRequired": "Choose at least one event.",
+    "address": "Email address",
+    "addressInvalid": "Enter an email address.",
+    "botToken": "Bot token",
+    "botTokenHint": "Stored encrypted and never shown again.",
+    "botTokenRequired": "Enter the bot token.",
+    "chatId": "Chat ID",
+    "chatIdHint": "A number. For groups it starts with a minus sign.",
+    "chatIdRequired": "Enter the chat ID.",
+    "telegramHelp": {
+      "title": "How to set up Telegram",
+      "bot": "In Telegram, open a chat with @BotFather and send /newbot. It answers with the bot token.",
+      "start": "Send any message to your new bot, or add the bot to a group and send a message there.",
+      "chat": "Open https://api.telegram.org/bot<token>/getUpdates in your browser, with your token in place of <token>. The chat ID is the number after \"chat\":{\"id\":."
+    },
+    "noMailServer": "This server cannot send email. Choose Telegram, or ask the person who runs the server to set up a mail server.",
+    "noTelegram": "This server cannot store a bot token right now. Ask the person who runs the server to check its encryption key.",
+    "state": {
+      "active": "Active",
+      "failing": "Active, last attempt failed",
+      "disabled": "Turned off"
+    },
+    "lastSuccess": "Last sent",
+    "lastFailure": "Last failure",
+    "lastError": "Last error",
+    "test": "Send test",
+    "testDelivered": "The test message was delivered.",
+    "testQueued": "The test message was handed to the mail server. Check the mailbox.",
+    "testFailed": "The test message was not delivered.",
+    "edit": "Edit",
+    "replace": "Replace destination",
+    "replaceTitle": "Replace destination",
+    "replaceDescription": "Notifications go to {{destination}} until you save a new destination.",
+    "enable": "Turn on",
+    "disable": "Turn off",
+    "disableDescription": "This channel gets no notifications until you turn it on again.",
+    "delete": "Delete",
+    "deleteDescription": "This channel gets no more notifications. This cannot be undone."
   }
 }

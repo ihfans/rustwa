@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   Activity,
   BarChart3,
+  Bell,
   Bot,
   ContactRound,
   FileText,
@@ -20,6 +21,7 @@ import { Alert } from "@/components/ui/alert";
 import { useCan, useMe } from "@/lib/session";
 import { AccountPanel } from "./account-panel";
 import { AppShell, type NavItem } from "./app-shell";
+import { NotificationBell } from "./notification-bell";
 import { TenantSwitcher } from "./tenant-switcher";
 
 export function DashboardLayout() {
@@ -36,6 +38,9 @@ export function DashboardLayout() {
     { to: "/templates", label: t("nav.templates"), icon: FileText },
     { to: "/history", label: t("nav.history"), icon: History },
     { to: "/auto-reply", label: t("nav.autoReply"), icon: Bot },
+    ...(can("session.read")
+      ? [{ to: "/notifications", label: t("nav.notifications"), icon: Bell } as const]
+      : []),
     ...(can("webhook.manage")
       ? [{ to: "/webhooks", label: t("nav.webhooks"), icon: Webhook } as const]
       : []),
@@ -54,6 +59,11 @@ export function DashboardLayout() {
       title={t("common.appName")}
       navLabel={t("nav.main")}
       items={items}
+      headerExtra={
+        me?.tenant && can("session.read") ? (
+          <NotificationBell key={me.tenant.id} tenantId={me.tenant.id} />
+        ) : null
+      }
       navHeader={<TenantSwitcher />}
       navFooter={<AccountPanel showAdminLink />}
       notice={

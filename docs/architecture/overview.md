@@ -143,6 +143,10 @@ Aturan pengiriman:
 - **Webhook**: worker menyebar event ke `webhook_deliveries` satu kali, lalu mengirim dengan lease dan tanpa transaksi database terbuka selama HTTP. Isi pesan dibaca saat mengirim, tidak disalin. Paling banyak 8 percobaan; endpoint yang hanya gagal selama 24 jam dimatikan. Panduan penerima: [webhooks.md](../webhooks.md).
 - **Retensi** 7 hari (`RUSTWA_EVENTS_RETENTION_DAYS`). Event yang belum disebar atau masih punya pengiriman tertunda tidak dihapus.
 
+## Notifikasi
+
+Monitor di worker membaca keadaan sesi dari database tiap 5 detik, bukan dari event worker, supaya worker yang mati juga ketahuan lewat lease yang basi. Satu insiden (`session_incidents`) memberi paling banyak satu peringatan per jenis. Pengiriman ke email dan Telegram lewat antrian `jobs` dengan antrian terpisah; payload hanya berisi ID. Panduan: [notifications.md](../notifications.md).
+
 ## Batas laju API
 
 Dicek di penjaga akses yang dilewati setiap route: per alamat IP sebelum autentikasi, lalu per pengguna atau API key, tenant, dan instance; pesan dihitung per sesi WhatsApp. Semua API key satu tenant bersama-sama mendapat 80% jatah tenant supaya dashboard tetap jalan. Penghitung ada di memori, jadi batas efektif = nilai x jumlah proses API. Ini melindungi server, bukan nomor WhatsApp.
@@ -180,7 +184,7 @@ sequenceDiagram
 | Dasar | `rustwa-core` (tipe, error, ID), `rustwa-domain`, `rustwa-config`, `rustwa-i18n`, `rustwa-observability` |
 | Data & keamanan | `rustwa-storage` (repository, migrasi, transaksi + `SET LOCAL`), `rustwa-crypto` (envelope encryption), `rustwa-auth`, `rustwa-tenancy` |
 | Provider | `rustwa-provider` (trait, capability, registry, sandbox, test kontrak), `rustwa-provider-cloud`, `rustwa-provider-web` (feature flag) |
-| Layanan | `rustwa-session`, `rustwa-messaging`, `rustwa-contacts`, `rustwa-campaigns`, `rustwa-scheduler`, `rustwa-automation`, `rustwa-events`, `rustwa-webhooks`, `rustwa-notifications`, `rustwa-jobs`, `rustwa-admin`, `rustwa-licensing`, `rustwa-billing` |
+| Layanan | `rustwa-session`, `rustwa-messaging`, `rustwa-media`, `rustwa-alerts`, `rustwa-contacts`, `rustwa-campaigns`, `rustwa-scheduler`, `rustwa-automation`, `rustwa-events`, `rustwa-webhooks`, `rustwa-notifications`, `rustwa-jobs`, `rustwa-admin`, `rustwa-licensing`, `rustwa-billing` |
 | HTTP | `rustwa-api` (route, middleware, OpenAPI utoipa) |
 | Binary | `apps/rustwa-server`, `apps/rustwa-cli`, `apps/rustwa-mcp` |
 

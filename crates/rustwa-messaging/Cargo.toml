@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 rustwa-core.workspace = true
 rustwa-events.workspace = true
+rustwa-media.workspace = true
 rustwa-jobs.workspace = true
 rustwa-provider.workspace = true
 rustwa-storage.workspace = true

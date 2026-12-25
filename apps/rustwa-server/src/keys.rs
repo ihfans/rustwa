@@ -33,6 +33,8 @@ pub struct MasterKeys {
     secondary_ref: Option<String>,
     /// Audit checkpoint keys: the current one signs, the secondary one only verifies.
     pub checkpoint_keys: Vec<MacKey>,
+    /// Signs links to media files. Only the current key: links live for an hour at most.
+    pub media_link_key: Option<MacKey>,
 }
 
 impl MasterKeys {
@@ -72,6 +74,7 @@ impl MasterKeys {
             current_ref,
             secondary_ref,
             checkpoint_keys,
+            media_link_key: Some(current.media_link_key()),
         }
     }
 

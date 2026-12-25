@@ -1,8 +1,12 @@
 use std::fmt;
 
+use std::sync::Arc;
+
 use rustwa_core::{IdPrefix, PrefixedId};
+use rustwa_media::MediaFile;
 use rustwa_provider::{
-    Content as ProviderContent, OutboundMessage, ProviderError, ProviderErrorCode, Recipient,
+    Content as ProviderContent, Media, MediaKind, OutboundMessage, ProviderError,
+    ProviderErrorCode, Recipient, Redacted,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,6 +23,16 @@ pub enum Content {
     Text {
         #[schema(example = "Your order is ready.")]
         body: String,
+    },
+    /// A file uploaded or received before.
+    Media {
+        #[schema(example = "med_01JFZ8Y3W1N4V9Q2K7T5M6R0AB")]
+        media_id: String,
+        #[serde(default)]
+        caption: Option<String>,
+        /// Unset = as the kind of the file.
+        #[serde(default)]
+        send_as: Option<SendAs>,
     },
     Location {
         latitude: f64,
@@ -58,6 +72,15 @@ pub struct Button {
     pub title: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SendAs {
+    /// The recipient gets the file as it is, for example an image without compression.
+    Document,
+    /// Only for WebP images.
+    Sticker,
+}
+
 impl fmt::Debug for Content {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Content({})", self.kind())
@@ -72,11 +95,22 @@ impl Content {
     pub const fn kind(&self) -> &'static str {
         match self {
             Self::Text { .. } => "text",
+            Self::Media { .. } => "media",
             Self::Location { .. } => "location",
             Self::Contact { .. } => "contact",
             Self::Buttons { .. } => "buttons",
             Self::Template { .. } => "template",
             Self::Reaction { .. } => "reaction",
+        }
+    }
+
+    /// The file that a message sends.
+    pub(crate) fn media_id(&self) -> Result<Option<Uuid>, ProviderError> {
+        match self {
+            Self::Media { media_id, .. } => PrefixedId::parse_with(IdPrefix::Media, media_id)
+                .map(Some)
+                .map_err(|_| bad("media_invalid")),
+            _ => Ok(None),
         }
     }
 
@@ -93,14 +127,16 @@ impl Content {
     }
 }
 
-/// Provider IDs of the messages that a message refers to.
+/// What a message refers to: provider IDs of other messages, and its file.
 #[derive(Debug, Default)]
 pub(crate) struct References {
     pub reply_to: Option<String>,
     pub reaction_target: Option<String>,
+    pub media: Option<MediaFile>,
 }
 
-/// Turn a stored message into what a provider gets, and check its limits.
+/// Turn a stored message into what a provider gets, and check its limits. The contents of a media
+/// file are left out; whoever sends the message puts them in.
 pub(crate) fn outbound(
     client_ref: Uuid,
     kind: Kind,
@@ -110,6 +146,27 @@ pub(crate) fn outbound(
 ) -> Result<OutboundMessage, ProviderError> {
     let content = match content {
         Content::Text { body } => ProviderContent::Text(body.into()),
+        Content::Media {
+            caption, send_as, ..
+        } => {
+            let file = references.media.ok_or_else(|| bad("media_unavailable"))?;
+            let kind = match send_as {
+                None => file.kind,
+                Some(SendAs::Document) => MediaKind::Document,
+                Some(SendAs::Sticker) if file.mime_type == "image/webp" => MediaKind::Sticker,
+                Some(SendAs::Sticker) => return Err(bad("sticker_invalid")),
+            };
+            ProviderContent::Media(Media {
+                kind,
+                file_name: Some(
+                    file.file_name
+                        .unwrap_or_else(|| rustwa_media::default_name(&file.mime_type).into()),
+                ),
+                mime_type: file.mime_type,
+                data: Redacted::new(Arc::from([])),
+                caption: caption.map(Into::into),
+            })
+        }
         Content::Location {
             latitude,
             longitude,
@@ -158,7 +215,7 @@ pub(crate) fn outbound(
         content,
         reply_to: references.reply_to,
     };
-    message.validate()?;
+    message.validate_without_media()?;
     Ok(message)
 }
 
@@ -182,6 +239,18 @@ mod tests {
         let references = References {
             reply_to: None,
             reaction_target: Some("ext".into()),
+            media: Some(MediaFile {
+                id: Uuid::nil(),
+                kind: MediaKind::Image,
+                mime_type: "image/png".into(),
+                size_bytes: 1,
+                width: None,
+                height: None,
+                file_name: None,
+                sha256: Vec::new(),
+                available: true,
+                created_at: time::OffsetDateTime::UNIX_EPOCH,
+            }),
         };
         outbound(
             Uuid::nil(),
@@ -195,8 +264,10 @@ mod tests {
     #[test]
     fn contents_have_a_stable_form() {
         let target = PrefixedId::new(IdPrefix::Message).to_string();
+        let file = PrefixedId::new(IdPrefix::Media).to_string();
         for content in [
             json!({"type": "text", "body": "hi"}),
+            json!({"type": "media", "media_id": file, "caption": null, "send_as": "document"}),
             json!({"type": "location", "latitude": -6.2, "longitude": 106.8, "name": null}),
             json!({"type": "contact", "name": "Ani", "phone_number": "+6281234567890"}),
             json!({"type": "buttons", "body": "?", "buttons": [{"id": "y", "title": "Yes"}]}),
@@ -215,6 +286,19 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<Content>(bad).is_err());
         }
+    }
+
+    #[test]
+    fn only_webp_becomes_a_sticker() {
+        let file = PrefixedId::new(IdPrefix::Media).to_string();
+        let err = build(json!({"type": "media", "media_id": file, "send_as": "sticker"}));
+        assert_eq!(err.unwrap_err().reason(), Some("sticker_invalid"));
+        let sent = build(json!({"type": "media", "media_id": file})).unwrap();
+        let ProviderContent::Media(media) = sent.content else {
+            panic!("not a media message");
+        };
+        assert_eq!(media.kind, MediaKind::Image);
+        assert_eq!(media.file_name.unwrap().as_str(), "file.png");
     }
 
     #[test]

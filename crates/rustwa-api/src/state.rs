@@ -1,7 +1,7 @@
 //! State aplikasi bersama untuk handler.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use ipnet::IpNet;
@@ -10,11 +10,13 @@ use rustwa_auth::AuthService;
 use rustwa_config::Config;
 use rustwa_crypto::KeyManagementProvider;
 use rustwa_events::{EventHub, HubLimits};
+use rustwa_media::MediaService;
 use rustwa_provider::ProviderRegistry;
 use rustwa_storage::PgPool;
 use tokio::sync::Mutex;
 
 use crate::rate_limit::RateLimits;
+use crate::routes::media::Slots;
 use crate::routes::system::ReadyChecks;
 
 /// Informasi build (diisi oleh binary dari env saat kompilasi).
@@ -45,6 +47,9 @@ struct Inner {
     events: EventHub,
     rate_limits: RateLimits,
     readiness: Mutex<Option<(Instant, ReadyChecks)>>,
+    media: OnceLock<Arc<MediaService>>,
+    media_slots: Slots,
+    media_link_slots: Slots,
 }
 
 impl AppState {
@@ -88,8 +93,30 @@ impl AppState {
                 setup_completed: AtomicBool::new(false),
                 audit_verification: Mutex::new(()),
                 readiness: Mutex::new(None),
+                media: OnceLock::new(),
+                media_slots: Slots::api(),
+                media_link_slots: Slots::links(),
             }),
         }
+    }
+
+    /// Set the media storage, once. Without it the media routes answer `SERVICE_UNAVAILABLE`.
+    #[must_use]
+    pub fn with_media(self, media: Arc<MediaService>) -> Self {
+        self.inner.media.get_or_init(|| media);
+        self
+    }
+
+    pub fn media(&self) -> Option<&MediaService> {
+        self.inner.media.get().map(Arc::as_ref)
+    }
+
+    pub fn media_slots(&self) -> &Slots {
+        &self.inner.media_slots
+    }
+
+    pub fn media_link_slots(&self) -> &Slots {
+        &self.inner.media_link_slots
     }
 
     pub fn pool(&self) -> &PgPool {

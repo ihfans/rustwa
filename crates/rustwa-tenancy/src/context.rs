@@ -95,6 +95,26 @@ impl TenantContext {
         Ok(tenant_id.map(Self::trusted))
     }
 
+    /// Tenant of a media file, for whoever follows a signed link to it. The caller has checked the
+    /// signature. `None` when the file was deleted or the tenant suspended.
+    pub async fn for_media_link(
+        tx: &mut PlatformTx,
+        tenant_id: Uuid,
+        media_id: Uuid,
+    ) -> Result<Option<Self>, Error> {
+        let tenant_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT f.tenant_id FROM media_files f JOIN tenants t ON t.id = f.tenant_id
+             WHERE f.tenant_id = $1 AND f.id = $2 AND f.status = 'READY'
+               AND t.status = 'active'",
+        )
+        .bind(tenant_id)
+        .bind(media_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_err)?;
+        Ok(tenant_id.map(Self::trusted))
+    }
+
     /// Tenants and sessions with messages that expired in the queue, for the worker that ends
     /// them. At most `limit`.
     pub async fn for_expired_messages(

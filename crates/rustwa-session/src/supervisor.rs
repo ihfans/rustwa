@@ -22,18 +22,20 @@ use futures_util::{FutureExt, StreamExt};
 use rustwa_core::Error;
 use rustwa_crypto::KeyManagementProvider;
 use rustwa_jobs::BackoffPolicy;
+use rustwa_media::{Incoming, MediaService, Origin};
 use rustwa_messaging::queue::{self, Next, Outgoing};
 use rustwa_observability::names;
 use rustwa_provider::{
-    Capability, CloseReason, ConnectRequest, ConnectionStatus, DeliveryUpdate, DisconnectMode,
-    ErrorClass, EventStream, PairingMethod, ProviderConnection, ProviderError, ProviderErrorCode,
-    ProviderEvent, ProviderRegistry, SendOutcome, SessionRef,
+    Capability, CloseReason, ConnectRequest, ConnectionStatus, Content, DeliveryUpdate,
+    DisconnectMode, ErrorClass, EventStream, InboundContent, InboundMessage, PairingMethod,
+    ProviderConnection, ProviderError, ProviderErrorCode, ProviderEvent, ProviderRegistry,
+    Redacted, SendOutcome, SessionRef,
 };
 use rustwa_storage::PgPool;
 use sqlx::postgres::PgListener;
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, Semaphore, watch};
 use tokio::task::JoinSet;
-use tokio::time::{Instant, sleep, timeout, timeout_at};
+use tokio::time::{Instant, sleep, sleep_until, timeout, timeout_at};
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 use uuid::Uuid;
@@ -53,6 +55,19 @@ const MAX_SENDING: usize = 4;
 const MAX_SENDING_BULK: usize = 3;
 /// Longest time a provider can stop the sender of a session with a rate limit.
 const MAX_RATE_LIMIT_PAUSE: Duration = Duration::from_secs(600);
+/// KiB of media files in memory of the sender, for all sessions of a worker. More than the largest
+/// file that can be allowed.
+const MEDIA_SEND_KIB: u32 = 128 * 1024;
+/// Time to get a media file ready to send, including the wait for memory.
+const MEDIA_LOAD_TIMEOUT: Duration = Duration::from_secs(20);
+/// Time to store a received file. The message is stored without it afterwards.
+const MEDIA_STORE_TIMEOUT: Duration = Duration::from_secs(20);
+/// After a file took too long, the next ones are not even tried for this time. They would hold up
+/// everything else that happens in the session.
+const MEDIA_STORE_PAUSE: Duration = Duration::from_secs(60);
+/// Time for all files that are still on their way when the connection closes. Well below
+/// `CLOSE_GRACE`, so that no message is lost because of them.
+const MEDIA_CLOSE_GRACE: Duration = Duration::from_secs(4);
 /// Delivery reports kept until the send they belong to is answered.
 const MAX_EARLY_UPDATES: usize = 64;
 /// How often to end expired messages and remove old idempotency keys.
@@ -60,6 +75,21 @@ const HOUSEKEEPING_INTERVAL: Duration = Duration::from_secs(60);
 /// Attempts to store one event before the connection is given up.
 const STORE_ATTEMPTS: u32 = 20;
 const STORE_RETRY: Duration = Duration::from_secs(1);
+
+/// What storing received files may still cost a connection.
+#[derive(Default)]
+struct StoreLimits {
+    paused_until: Option<Instant>,
+    /// Set once the connection closes.
+    close_by: Option<Instant>,
+}
+
+/// Memory for a file, in units of the semaphore.
+fn kib(bytes: i64) -> u32 {
+    u32::try_from(bytes / 1024 + 1)
+        .unwrap_or(MEDIA_SEND_KIB)
+        .min(MEDIA_SEND_KIB)
+}
 
 #[derive(Debug, Clone)]
 pub struct SupervisorConfig {
@@ -124,6 +154,8 @@ struct Shared {
     pool: PgPool,
     kms: Arc<dyn KeyManagementProvider>,
     providers: Arc<ProviderRegistry>,
+    media: Arc<MediaService>,
+    media_sends: Semaphore,
     config: SupervisorConfig,
     held: Mutex<HashMap<Uuid, Arc<Signals>>>,
     /// Wakes the loop that takes leases.
@@ -149,6 +181,7 @@ impl Supervisor {
         pool: PgPool,
         kms: Arc<dyn KeyManagementProvider>,
         providers: Arc<ProviderRegistry>,
+        media: Arc<MediaService>,
         config: SupervisorConfig,
     ) -> Self {
         Self {
@@ -156,6 +189,8 @@ impl Supervisor {
                 pool,
                 kms,
                 providers,
+                media,
+                media_sends: Semaphore::new(MEDIA_SEND_KIB as usize),
                 config,
                 held: Mutex::default(),
                 wake: Notify::new(),
@@ -428,7 +463,7 @@ impl Task {
 
         let online = watch::Sender::new(false);
         let drain = CancellationToken::new();
-        let mut pump = pin!(self.pump(events, &online));
+        let mut pump = pin!(self.pump(events, &online, &drain));
         let mut sender = pin!(self.deliver(&connection, online.subscribe(), &drain));
         let intent = tokio::select! {
             end = &mut pump => {
@@ -613,7 +648,13 @@ impl Task {
     }
 
     /// Store what the provider reports until the connection ends.
-    async fn pump(&self, mut events: EventStream, online: &watch::Sender<bool>) -> End {
+    async fn pump(
+        &self,
+        mut events: EventStream,
+        online: &watch::Sender<bool>,
+        closing: &CancellationToken,
+    ) -> End {
+        let mut limits = StoreLimits::default();
         let mut connected_since = None;
         while let Some(event) = events.recv().await {
             let change = match event {
@@ -642,7 +683,10 @@ impl Task {
                         connected_since,
                     };
                 }
-                ProviderEvent::MessageReceived(message) => Change::Received(message),
+                ProviderEvent::MessageReceived(mut message) => {
+                    let media = self.store_media(&mut message, closing, &mut limits).await;
+                    Change::Received(message, media)
+                }
                 ProviderEvent::DeliveryUpdated(update) => match self.delivered(update).await {
                     Ok(true) => continue,
                     Ok(false) => return End::LeaseLost,
@@ -674,6 +718,61 @@ impl Task {
             reason: CloseReason::ConnectionLost,
             connected_since,
         }
+    }
+
+    /// Store the file of a received message, if it has one. Problems with the file never cost the
+    /// message.
+    async fn store_media(
+        &self,
+        message: &mut InboundMessage,
+        closing: &CancellationToken,
+        limits: &mut StoreLimits,
+    ) -> Option<queue::ReceivedMedia> {
+        let InboundContent::Media(media) = &mut message.content else {
+            return None;
+        };
+        let data = std::mem::replace(&mut media.data, Redacted::new(Arc::from([])));
+        let paused = limits.paused_until.is_some_and(|t| Instant::now() < t);
+        if data.is_empty() || paused {
+            return Some(Err("not_stored"));
+        }
+        let file = Incoming {
+            data,
+            origin: Origin::Inbound,
+            declared_type: Some(media.mime_type.clone()),
+            file_name: media.file_name.clone(),
+            kind: Some(media.kind),
+        };
+        let saving = self.shared.media.save(&self.claim.ctx, file);
+        let closed = async {
+            closing.cancelled().await;
+            let end = limits.close_by.get_or_insert_with(|| {
+                let now = Instant::now();
+                let left = self.deadline().saturating_duration_since(now);
+                now + MEDIA_CLOSE_GRACE.min(left / 4)
+            });
+            sleep_until(*end).await;
+        };
+        let saved = tokio::select! {
+            saved = timeout(MEDIA_STORE_TIMEOUT, saving) => saved,
+            () = closed => {
+                warn!("received media file not stored before the connection closed");
+                return Some(Err("not_stored"));
+            }
+        };
+        Some(match saved {
+            Ok(Ok(file)) => Ok(file.id),
+            Ok(Err(rejected)) => {
+                let reason = rejected.reason();
+                warn!(reason, "received media file not stored");
+                Err(reason)
+            }
+            Err(_) => {
+                warn!("received media file not stored in time");
+                limits.paused_until = Some(Instant::now() + MEDIA_STORE_PAUSE);
+                Err("not_stored")
+            }
+        })
     }
 
     async fn store(&self, change: &Change) -> Result<bool, Error> {
@@ -753,7 +852,7 @@ impl Task {
                     Ok(Some(Next::Send(outgoing))) => {
                         failures = 0;
                         in_flight.push((outgoing.id, outgoing.bulk));
-                        sending.push(self.send(connection, outgoing));
+                        sending.push(self.send(connection, outgoing, drain));
                         continue;
                     }
                     Ok(Some(Next::Idle(due))) => {
@@ -788,15 +887,66 @@ impl Task {
         }
     }
 
+    /// Hand a message to the provider, with its file.
+    async fn hand_over(
+        &self,
+        connection: &ProviderConnection,
+        outgoing: &mut Outgoing,
+        closing: &CancellationToken,
+    ) -> SendOutcome {
+        let shared = &self.shared;
+        let (Some(file), Content::Media(media)) = (&outgoing.media, &mut outgoing.message.content)
+        else {
+            return connection.send(&outgoing.message).await;
+        };
+        let loading = async {
+            // Held until the provider has answered, because the file is in memory until then.
+            let permit = shared
+                .media_sends
+                .acquire_many(kib(file.size_bytes))
+                .await
+                .map_err(Error::internal)?;
+            let data = shared.media.read(&self.claim.ctx, file).await?;
+            Ok::<_, Error>((permit, data))
+        };
+        let unavailable = |code| {
+            SendOutcome::NotSent(ProviderError::new(code).with_reason(queue::MEDIA_UNAVAILABLE))
+        };
+        let loaded = tokio::select! {
+            loaded = timeout(MEDIA_LOAD_TIMEOUT, loading) => loaded,
+            // The provider does not have the message yet, so it can wait for the next connection.
+            () = closing.cancelled() => return unavailable(ProviderErrorCode::Unavailable),
+        };
+        let _permit = match loaded {
+            Ok(Ok((permit, Some(data)))) => {
+                media.data = Redacted::new(data.into());
+                permit
+            }
+            Ok(Ok((_, None))) => return unavailable(ProviderErrorCode::InvalidRequest),
+            Ok(Err(e)) => {
+                warn!(error = %e, message_id = %outgoing.id, "cannot read a media file");
+                return unavailable(ProviderErrorCode::Unavailable);
+            }
+            Err(_) => {
+                warn!(message_id = %outgoing.id, "media file not ready in time");
+                return unavailable(ProviderErrorCode::Unavailable);
+            }
+        };
+        connection.send(&outgoing.message).await
+    }
+
     /// Send one message and store the outcome. `Some` time to pause when the provider asks for it.
     async fn send(
         &self,
         connection: &ProviderConnection,
-        outgoing: Box<Outgoing>,
+        mut outgoing: Box<Outgoing>,
+        closing: &CancellationToken,
     ) -> (Uuid, Result<Option<Duration>, SenderEnd>) {
         let shared = &self.shared;
-        let Outgoing { id, attempt, .. } = *outgoing;
-        let outcome = connection.send(&outgoing.message).await;
+        let (id, attempt) = (outgoing.id, outgoing.attempt);
+        let outcome = self.hand_over(connection, &mut outgoing, closing).await;
+        // A file can be large, and storing the outcome can take a while.
+        drop(outgoing);
         let (label, pause) = match &outcome {
             SendOutcome::Accepted(_) => ("accepted", None),
             SendOutcome::Unknown(_) => ("unknown", None),

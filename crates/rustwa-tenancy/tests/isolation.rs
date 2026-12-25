@@ -101,6 +101,11 @@ fn seed_sql(table: &str) -> &'static str {
              SELECT $3, $1, id, 1, 'PROCESSING' FROM messages
              WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
         }
+        "media_files" => {
+            "INSERT INTO media_files (id, tenant_id, origin, kind, mime_type, size_bytes, sha256)
+             SELECT $3, $1, 'upload', 'image', 'image/png', 1, sha256('x'::bytea)
+             WHERE $2::uuid IS NOT NULL"
+        }
         "idempotency_keys" => {
             "INSERT INTO idempotency_keys (id, tenant_id, key, request_hash, expires_at)
              SELECT $3, $1, 'k', sha256('x'::bytea), now() WHERE $2::uuid IS NOT NULL"

@@ -70,6 +70,7 @@ async fn an_api_key_sends_a_message_and_reads_the_answer() {
         f.state.pool().clone(),
         common::kms(),
         Arc::clone(&f.providers),
+        Arc::clone(&f.media),
         SupervisorConfig::new(10),
     );
     let supervisor = tokio::spawn(supervisor.run(stop.clone()));

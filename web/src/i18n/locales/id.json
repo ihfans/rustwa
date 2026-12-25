@@ -16,7 +16,14 @@
     "actions": "Aksi",
     "never": "Tidak pernah",
     "created": "Dibuat",
-    "ip": "Alamat IP"
+    "ip": "Alamat IP",
+    "bytes": {
+      "b": "{{value}} B",
+      "kib": "{{value}} KiB",
+      "mib": "{{value}} MiB",
+      "gib": "{{value}} GiB",
+      "tib": "{{value}} TiB"
+    }
   },
   "theme": {
     "toggle": "Ganti tema",
@@ -47,7 +54,8 @@
     "usage": "Pemakaian",
     "settings": "Pengaturan",
     "status": "Status sistem",
-    "audit": "Log audit"
+    "audit": "Log audit",
+    "notifications": "Notifikasi"
   },
   "admin": {
     "title": "Panel Super Admin",
@@ -429,6 +437,9 @@
     },
     "approval": {
       "decide": "Putuskan persetujuan"
+    },
+    "notification": {
+      "manage": "Kelola saluran notifikasi"
     }
   },
   "forbidden": {
@@ -588,9 +599,12 @@
       "max_users": "Pengguna",
       "max_api_keys": "API key",
       "max_sessions": "Sesi WhatsApp",
-      "max_webhooks": "Webhook"
+      "max_webhooks": "Webhook",
+      "max_media_bytes": "Penyimpanan media"
     },
-    "unknown": "Server ini tidak mengenal kuota ini. Muat ulang halaman."
+    "unknown": "Server ini tidak mengenal kuota ini. Muat ulang halaman.",
+    "numberBytes": "Batas dalam byte",
+    "readable": "Setara {{size}}."
   },
   "adminUsers": {
     "description": "Semua akun di instance ini.",
@@ -796,7 +810,15 @@
       "READ": "Penerima sudah membuka pesan.",
       "FAILED": "Pesan tidak terkirim.",
       "UNKNOWN": "Koneksi terputus di saat yang salah, jadi tidak diketahui apakah pesan terkirim. Tanyakan penerima sebelum mengirim lagi, karena pesan bisa diterima dua kali."
-    }
+    },
+    "file": "File (opsional)",
+    "fileHint": "Gambar, video, audio, PDF, dokumen Office, teks, atau CSV, maksimal {{size}}.",
+    "fileRequired": "Pilih file.",
+    "removeFile": "Hapus file",
+    "caption": "Keterangan (opsional)",
+    "bodyOrFile": "Tulis pesan atau pilih file.",
+    "uploading": "Mengunggah file…",
+    "uploadFailed": "File gagal diunggah"
   },
   "reportedErrors": {
     "PROVIDER_DISABLED": "Provider sedang dinonaktifkan.",
@@ -820,7 +842,16 @@
     "HTTP_STATUS": "Penerima menjawab dengan error.",
     "REDIRECT": "Penerima mengalihkan ke alamat lain, dan itu tidak diikuti. Pakai alamat akhirnya.",
     "WEBHOOK_DISABLED": "Dibatalkan karena webhook dinonaktifkan.",
-    "NOT_SUBSCRIBED": "Dibatalkan karena webhook tidak lagi berlangganan event ini."
+    "NOT_SUBSCRIBED": "Dibatalkan karena webhook tidak lagi berlangganan event ini.",
+    "BOT_TOKEN_INVALID": "Telegram tidak mengenali token bot ini. Ganti dengan token yang benar.",
+    "CHAT_NOT_FOUND": "Telegram tidak menemukan chat ini. Tambahkan bot ke chat itu, atau kirim pesan ke bot lebih dulu.",
+    "BOT_BLOCKED": "Bot diblokir atau dikeluarkan dari chat.",
+    "TELEGRAM_UNAVAILABLE": "Telegram sedang tidak menjawab dengan benar.",
+    "REJECTED": "Telegram menolak pesan ini.",
+    "RATE_LIMITED": "Telegram meminta pengiriman diperlambat.",
+    "MAIL_REFUSED": "Server email menolak pesan ini.",
+    "MAIL_UNAVAILABLE": "Server email tidak bisa dihubungi.",
+    "MAIL_NOT_CONFIGURED": "Server email belum diatur di instance ini."
   },
   "webhooks": {
     "description": "Alamat aplikasi Anda yang menerima peristiwa saat terjadi.",
@@ -909,5 +940,97 @@
       "credentials_not_allowed": "Alamat tidak boleh memuat nama pengguna atau kata sandi.",
       "address_not_allowed": "Server ini tidak mengirim ke alamat ini, misalnya karena alamat internal."
     }
+  },
+  "media": {
+    "unsupportedType": "File jenis ini tidak bisa dikirim.",
+    "typeMismatch": "Isi file ini tidak sesuai dengan jenisnya. Periksa apakah akhiran nama filenya benar.",
+    "tooLarge": "File ini lebih besar dari 16 MiB.",
+    "tooLargeForServer": "File ini lebih besar dari yang diizinkan server.",
+    "empty": "File ini kosong.",
+    "malware": "Pemindaian virus menemukan sesuatu yang berbahaya di file ini, jadi file tidak disimpan.",
+    "tooManyPixels": "Gambar ini punya terlalu banyak piksel. Perkecil gambarnya lalu coba lagi.",
+    "quota": "Penyimpanan media ruang kerja ini sudah penuh."
+  },
+  "notifications": {
+    "description": "Kejadian pada sesi dan webhook di ruang kerja ini.",
+    "empty": "Belum ada notifikasi.",
+    "markAllRead": "Tandai semua sudah dibaca",
+    "unread": "Baru",
+    "bell_one": "Notifikasi, {{count}} belum dibaca",
+    "bell_other": "Notifikasi, {{count}} belum dibaca",
+    "severities": {
+      "info": "Informasi",
+      "warning": "Peringatan",
+      "critical": "Mendesak"
+    },
+    "events": {
+      "session": {
+        "disconnected": "Sesi terputus",
+        "action_required": "Sesi perlu ditangani",
+        "recovered": "Sesi terhubung lagi"
+      },
+      "webhook": {
+        "disabled": "Webhook dinonaktifkan karena gagal"
+      }
+    }
+  },
+  "notificationChannels": {
+    "title": "Saluran notifikasi",
+    "description": "Dapatkan kabar lewat email atau Telegram saat ada yang perlu ditangani.",
+    "back": "Semua notifikasi",
+    "empty": "Belum ada saluran notifikasi.",
+    "full": "Satu ruang kerja bisa punya paling banyak {{max}} saluran. Hapus salah satu untuk menambah yang baru.",
+    "create": "Buat saluran",
+    "createSubmit": "Buat",
+    "editTitle": "Ubah saluran",
+    "actionNamed": "{{action}}: {{name}}",
+    "name": "Nama",
+    "nameHint": "Misalnya orang atau tim yang menerima pesannya.",
+    "nameRequired": "Nama wajib diisi.",
+    "type": "Jenis",
+    "types": {
+      "email": "Email",
+      "telegram": "Telegram"
+    },
+    "destination": "Tujuan",
+    "events": "Beri tahu tentang",
+    "eventsRequired": "Pilih minimal satu peristiwa.",
+    "address": "Alamat email",
+    "addressInvalid": "Masukkan alamat email.",
+    "botToken": "Token bot",
+    "botTokenHint": "Disimpan terenkripsi dan tidak pernah ditampilkan lagi.",
+    "botTokenRequired": "Masukkan token bot.",
+    "chatId": "ID chat",
+    "chatIdHint": "Berupa angka. Untuk grup, diawali tanda minus.",
+    "chatIdRequired": "Masukkan ID chat.",
+    "telegramHelp": {
+      "title": "Cara menyiapkan Telegram",
+      "bot": "Di Telegram, buka chat dengan @BotFather dan kirim /newbot. Balasannya berisi token bot.",
+      "start": "Kirim pesan apa saja ke bot baru Anda, atau tambahkan bot ke grup lalu kirim pesan di sana.",
+      "chat": "Buka https://api.telegram.org/bot<token>/getUpdates di browser, dengan token Anda sebagai pengganti <token>. ID chat adalah angka setelah \"chat\":{\"id\":."
+    },
+    "noMailServer": "Server ini tidak bisa mengirim email. Pilih Telegram, atau minta pengelola server menyiapkan server email.",
+    "noTelegram": "Server ini sedang tidak bisa menyimpan token bot. Minta pengelola server memeriksa kunci enkripsinya.",
+    "state": {
+      "active": "Aktif",
+      "failing": "Aktif, percobaan terakhir gagal",
+      "disabled": "Nonaktif"
+    },
+    "lastSuccess": "Terakhir terkirim",
+    "lastFailure": "Terakhir gagal",
+    "lastError": "Error terakhir",
+    "test": "Kirim uji",
+    "testDelivered": "Pesan uji sudah sampai.",
+    "testQueued": "Pesan uji sudah diserahkan ke server email. Periksa kotak masuknya.",
+    "testFailed": "Pesan uji tidak sampai.",
+    "edit": "Ubah",
+    "replace": "Ganti tujuan",
+    "replaceTitle": "Ganti tujuan",
+    "replaceDescription": "Notifikasi tetap dikirim ke {{destination}} sampai Anda menyimpan tujuan baru.",
+    "enable": "Aktifkan",
+    "disable": "Nonaktifkan",
+    "disableDescription": "Saluran ini tidak menerima notifikasi sampai diaktifkan lagi.",
+    "delete": "Hapus",
+    "deleteDescription": "Saluran ini tidak lagi menerima notifikasi. Tindakan ini tidak dapat dibatalkan."
   }
 }

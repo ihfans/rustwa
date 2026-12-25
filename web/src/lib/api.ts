@@ -90,6 +90,10 @@ export const isNotFound = (error: unknown): boolean =>
 export interface ApiRequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /** Sent as it is instead of `body`; give its `Content-Type` in `headers`. */
+  file?: Blob;
+  /** True for requests nobody asked for, so that they do not keep an idle sign-in alive. */
+  background?: boolean;
   headers?: Record<string, string>;
   signal?: AbortSignal;
   /** False for endpoints that create a session: a 401 there is an answer, not an expiry. */
@@ -132,7 +136,7 @@ async function sendRequest<T>(
     Accept: "application/json",
     "Accept-Language": currentLanguage(),
     ...(csrf ? { "X-CSRF-Token": csrf } : {}),
-    ...(isAway() ? { "X-RustWa-Background": "1" } : {}),
+    ...(options.background || isAway() ? { "X-RustWa-Background": "1" } : {}),
     ...options.headers,
   };
   const init: RequestInit = {
@@ -141,7 +145,9 @@ async function sendRequest<T>(
     credentials: "same-origin",
   };
   if (options.signal) init.signal = options.signal;
-  if (options.body !== undefined) {
+  if (options.file) {
+    init.body = options.file;
+  } else if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(options.body);
   }

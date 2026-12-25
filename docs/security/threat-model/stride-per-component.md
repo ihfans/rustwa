@@ -180,6 +180,15 @@ Keputusan desain: [ADR-0005](../../adr/0005-provider-abstraction-capability-mode
 | T-WH-7 | I | Isi pesan keluar lewat webhook ke pihak yang tidak berhak membacanya | S/T | Berlangganan `message.*` butuh `message.read`, step-up untuk membuat dan mengubah URL, perubahan masuk audit log. Pengiriman yang tidak lagi dilanggan dibatalkan, dan kirim ulang `message.*` butuh `message.read` (ada, teruji). **Sisa:** webhook tetap aktif setelah pembuatnya keluar dari tenant |
 | T-WH-8 | I | Akses dicabut tetapi stream event tetap terbuka | S/S | Akses diperiksa ulang tiap 30 detik, `message.*` butuh `message.read`, jumlah stream dibatasi per pemanggil, tenant, dan proses. Stream dan request latar belakang tidak memperpanjang login yang idle (ada, teruji) |
 
+## 8a. Notifikasi (email & Telegram)
+
+| ID | STRIDE | Ancaman | K/D | Mitigasi |
+| --- | --- | --- | --- | --- |
+| T-NT-1 | I | Token bot Telegram bocor lewat API, log, atau database | S/S | Terenkripsi dengan DEK tenant, tidak pernah dikembalikan, tidak muncul di error, audit log, atau log TRACE (ada, teruji) |
+| T-NT-2 | I/E | Koneksi keluar baru disalahgunakan sebagai SSRF | R/S | Host tetap `api.telegram.org`, tanpa redirect dan proxy, root TLS tertanam (ada) |
+| T-NT-3 | I | Channel diarahkan ke alamat pihak ketiga | S/S | Izin `notification.manage`, step-up di dashboard, audit log, jeda uji 30 detik (ada). **Sisa:** API key dengan izin itu tidak butuh step-up, dan alamat email disimpan tanpa enkripsi |
+| T-NT-4 | D | Semua worker mati, jadi tidak ada peringatan | S/T | Lease basi terdeteksi oleh worker lain (ada, teruji). **Sisa:** pemantauan worker dari luar tetap tugas operator |
+
 ## 9. Impor / ekspor kontak
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
@@ -194,10 +203,13 @@ Keputusan desain: [ADR-0005](../../adr/0005-provider-abstraction-capability-mode
 
 | ID | STRIDE | Ancaman | K/D | Mitigasi |
 | --- | --- | --- | --- | --- |
-| T-MED-1 | E | Malware/polyglot diunggah lalu disajikan | S/T | Magic bytes + allowlist, scan ClamAV/YARA, domain media terpisah, `Content-Disposition` |
-| T-MED-2 | I | Akses media tenant lain via URL tebakan | S/T | Prefiks tenant, signed URL berumur pendek |
-| T-MED-3 | D | Decompression/pixel bomb | S/S | Batas dimensi & piksel |
-| T-MED-4 | I | Metadata EXIF berisi lokasi | S/R | Opsi hapus EXIF per tenant |
+| T-MED-1 | E | Malware/polyglot diunggah lalu disajikan | S/T | Tipe dari magic bytes + allowlist (tanpa HTML, SVG, atau dokumen bermakro), selalu diunduh sebagai lampiran dengan CSP `sandbox` dan `nosniff` (ada, teruji); scan ClamAV opsional yang menolak file bila scanner tidak menjawab (ada). Sisa: domain media terpisah |
+| T-MED-2 | I | Akses media tenant lain via URL tebakan | S/T | ID acak, RLS, prefiks tenant di storage, dan tautan bertanda tangan 1 sampai 60 menit yang mati bila file dihapus (ada, teruji). Sisa risiko: siapa pun yang memegang tautan bisa membaca file itu sampai kedaluwarsa, juga dari luar allowlist IP |
+| T-MED-3 | D | Decompression/pixel bomb | S/S | Batas 50 megapiksel dan 16.384 piksel per sisi, dibaca dari header; server tidak mendekode gambar (ada, teruji) |
+| T-MED-4 | I | Metadata EXIF berisi lokasi | S/R | Belum ada: rencana opsi hapus EXIF per tenant |
+| T-MED-5 | D | Banyak unggahan atau unduhan besar menghabiskan memori atau disk | S/T | Batas ukuran per file, 32 file bersamaan per proses dan 8 per tenant, kuota `max_media_bytes`, file tak terpakai dihapus setelah sehari (ada) |
+| T-MED-6 | I | Isi file dibaca dari disk, bucket, atau backup yang bocor | R/T | File lokal hanya bisa dibaca akun server (ada). Aplikasi **tidak** mengenkripsi file; andalkan enkripsi disk atau bucket |
+| T-MED-7 | E | Path traversal lewat nama file | R/T | Nama tidak pernah menjadi path; objek disimpan dengan ID (ada, teruji) |
 
 ## 11. Panel Super Admin
 

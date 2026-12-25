@@ -7,7 +7,7 @@ use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use crate::message::MAX_TEXT_CHARS;
-use crate::{PhoneNumber, ProviderErrorCode, Redacted};
+use crate::{Media, PhoneNumber, ProviderErrorCode, Redacted};
 
 const MAX_SENDER_NAME_CHARS: usize = 256;
 /// An emoji is one character to the reader, but can consist of many.
@@ -98,6 +98,9 @@ pub struct DeliveryUpdate {
 #[non_exhaustive]
 pub enum InboundContent {
     Text(Redacted<String>),
+    /// Type and kind are what the sender says. An empty file is one the provider did not load,
+    /// for example because of its size.
+    Media(Media),
     Reaction {
         external_id: String,
         /// Empty when the reaction was removed.
@@ -148,6 +151,16 @@ impl InboundMessage {
         let content = match content {
             InboundContent::Text(body) => {
                 InboundContent::Text(truncate(body.into_inner(), MAX_TEXT_CHARS).into())
+            }
+            InboundContent::Media(mut media) => {
+                media.mime_type = truncate(media.mime_type, MAX_SENDER_NAME_CHARS);
+                media.file_name = media
+                    .file_name
+                    .map(|n| truncate(n.into_inner(), MAX_SENDER_NAME_CHARS).into());
+                media.caption = media
+                    .caption
+                    .map(|c| truncate(c.into_inner(), MAX_TEXT_CHARS).into());
+                InboundContent::Media(media)
             }
             InboundContent::Reaction { external_id, emoji } => InboundContent::Reaction {
                 external_id,

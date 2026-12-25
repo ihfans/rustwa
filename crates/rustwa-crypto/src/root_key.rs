@@ -13,6 +13,8 @@ const HKDF_SALT: &[u8] = b"rustwa/master-key/hkdf-sha256/v1";
 const INFO_KEK: &[u8] = b"rustwa/kek/v1";
 const INFO_KEK_ID: &[u8] = b"rustwa/kek-id/v1";
 const INFO_AUDIT: &[u8] = b"rustwa/audit-checkpoint/v1";
+const INFO_MEDIA_LINK: &[u8] = b"rustwa/media-link/v1";
+const INFO_MEDIA_LINK_ID: &[u8] = b"rustwa/media-link-id/v1";
 const INFO_AUDIT_ID: &[u8] = b"rustwa/audit-checkpoint-id/v1";
 
 /// Master key 256-bit dari file secret. Tidak pernah dipakai langsung: setiap kegunaan mendapat
@@ -67,6 +69,14 @@ impl MasterKey {
             self.derive(INFO_AUDIT),
         )
     }
+
+    /// Signs short-lived links to media files.
+    pub fn media_link_key(&self) -> MacKey {
+        MacKey::new(
+            hex::encode(self.derive::<16>(INFO_MEDIA_LINK_ID).as_slice()),
+            self.derive(INFO_MEDIA_LINK),
+        )
+    }
 }
 
 impl fmt::Debug for MasterKey {
@@ -96,6 +106,10 @@ mod tests {
         assert_ne!(kek.as_slice(), &backup[..]);
         assert_ne!(kek.as_slice(), &[7u8; 32]);
         assert_ne!(kek.as_slice(), m.derive::<32>(INFO_AUDIT).as_slice());
+        assert_ne!(
+            m.derive::<32>(INFO_MEDIA_LINK).as_slice(),
+            m.derive::<32>(INFO_AUDIT).as_slice()
+        );
         assert_ne!(kek.as_slice(), master(8).kek().as_slice());
         assert_eq!(kek.as_slice(), master(7).kek().as_slice());
         assert!(!hex::encode(kek.as_slice()).contains(&m.kek_fingerprint()));

@@ -10,6 +10,7 @@ use std::time::Duration;
 use rustwa_core::{Error, ErrorCode, new_uuid};
 use rustwa_events::EventType;
 use rustwa_jobs::BackoffPolicy;
+use rustwa_media::MediaFile;
 use rustwa_provider::{
     DeliveryStatus, DeliveryUpdate, ErrorClass, InboundContent, InboundMessage, OutboundMessage,
     PhoneNumber, ProviderError, ProviderErrorCode, SendOutcome,
@@ -54,7 +55,9 @@ pub struct Outgoing {
     pub id: Uuid,
     pub attempt: i32,
     pub bulk: bool,
+    /// Without the contents of `media`, which the sender has to load.
     pub message: OutboundMessage,
+    pub media: Option<MediaFile>,
 }
 
 #[derive(Debug)]
@@ -74,6 +77,7 @@ pub async fn next(tx: &mut TenantTx, session_id: Uuid, allow_bulk: bool) -> Resu
         kind: String,
         address: String,
         payload: Value,
+        media_id: Option<Uuid>,
         reply_to_message_id: Option<Uuid>,
         priority: i16,
         attempt: i32,
@@ -98,7 +102,7 @@ pub async fn next(tx: &mut TenantTx, session_id: Uuid, allow_bulk: bool) -> Resu
                          AND p.conversation_id = q.conversation_id)
                  ORDER BY q.priority, q.id LIMIT 1)
              RETURNING m.id, m.conversation_id, c.kind, c.address, m.payload,
-                       m.reply_to_message_id, m.priority, m.attempt_count AS attempt",
+                       m.media_id, m.reply_to_message_id, m.priority, m.attempt_count AS attempt",
         )
         .bind(tenant_id)
         .bind(session_id)
@@ -155,6 +159,10 @@ pub async fn next(tx: &mut TenantTx, session_id: Uuid, allow_bulk: bool) -> Resu
             references.reaction_target =
                 external_id(tx, session_id, kind, &row.address, target).await?;
         }
+        if let Some(media_id) = row.media_id {
+            references.media = rustwa_media::files::attach(tx, media_id).await?;
+        }
+        let media = references.media.clone();
         let message = content.and_then(|c| outbound(row.id, kind, &row.address, c, references));
         match message {
             Ok(message) => {
@@ -163,6 +171,7 @@ pub async fn next(tx: &mut TenantTx, session_id: Uuid, allow_bulk: bool) -> Resu
                     attempt: row.attempt,
                     bulk: row.priority >= bulk,
                     message,
+                    media,
                 })));
             }
             Err(err) => {
@@ -301,7 +310,8 @@ pub async fn record(
             let waiting = matches!(
                 err.code(),
                 ProviderErrorCode::NotConnected | ProviderErrorCode::Disabled
-            );
+            ) || err.code() == ProviderErrorCode::Unavailable
+                && err.reason() == Some(MEDIA_UNAVAILABLE);
             let gives_up = !waiting
                 && (err.class() != ErrorClass::Retryable || retry_count >= policy.max_retries);
             if gives_up {
@@ -596,11 +606,19 @@ pub async fn apply_update(
     Ok(true)
 }
 
-/// Store a received message. Returns `false` when it was stored before.
+/// Reason of a send that did not happen because the file of the message could not be read. With
+/// [`ProviderErrorCode::Unavailable`] the message waits, without using up its retries.
+pub const MEDIA_UNAVAILABLE: &str = "media_unavailable";
+
+/// What became of the file of a received message: its ID, or why it was not stored.
+pub type ReceivedMedia = Result<Uuid, &'static str>;
+
+/// Store a received message. `media` belongs to media messages. Returns `false` when it was stored before.
 pub async fn receive(
     tx: &mut TenantTx,
     session_id: Uuid,
     message: &InboundMessage,
+    media: Option<ReceivedMedia>,
 ) -> Result<bool, Error> {
     let (kind, address) = match &message.group {
         Some(group) => (Kind::Group, group.as_str()),
@@ -615,6 +633,23 @@ pub async fn receive(
             json!({ "type": "text", "body": **body }),
             EventType::MessageReceived,
         ),
+        InboundContent::Media(file) => {
+            let id = media
+                .and_then(Result::ok)
+                .map(|id| rustwa_core::PrefixedId::from_uuid(rustwa_core::IdPrefix::Media, id));
+            let unavailable = media.map_or(Some("not_stored"), Result::err);
+            (
+                "media",
+                json!({
+                    "type": "media",
+                    "media_id": id,
+                    "kind": file.kind,
+                    "caption": file.caption.as_ref().map(|c| c.as_str()),
+                    "unavailable": unavailable,
+                }),
+                EventType::MessageReceived,
+            )
+        }
         InboundContent::Reaction { external_id, emoji } => {
             let target: Option<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM messages
@@ -651,9 +686,10 @@ pub async fn receive(
     let sender_name = message.sender_name.as_ref().map(|n| n.as_str());
     let done = sqlx::query(
         "INSERT INTO messages (id, tenant_id, session_id, conversation_id, direction, message_type,
-                               payload, sender, sender_name, external_message_id, status, sent_at)
+                               payload, sender, sender_name, external_message_id, status, sent_at,
+                               media_id)
          VALUES ($1, $2, $3, $4, 'inbound', $5, $6, $7, $8, $9, 'RECEIVED',
-                 LEAST($10, clock_timestamp()))
+                 LEAST($10, clock_timestamp()), $11)
          ON CONFLICT (tenant_id, conversation_id, sender, external_message_id)
              WHERE direction = 'inbound' DO NOTHING",
     )
@@ -667,6 +703,7 @@ pub async fn receive(
     .bind(sender_name)
     .bind(&message.external_id)
     .bind(message.at)
+    .bind(media.and_then(Result::ok))
     .execute(&mut **tx)
     .await
     .map_err(db_err)?;

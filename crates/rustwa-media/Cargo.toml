@@ -1,0 +1,39 @@
+[package]
+name = "rustwa-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+rustwa-core.workspace = true
+rustwa-crypto.workspace = true
+rustwa-provider.workspace = true
+rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+rustwa-storage = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true

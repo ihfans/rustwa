@@ -40,6 +40,8 @@ Opsi 1.
 | `ses_` | sesi WhatsApp | `cnv_` | conversation (sudah ada) |
 | `msg_` | message | `att_` | message attempt |
 | `evt_` | event | `whk_` | webhook |
+| `med_` | media file | `nch_` | notification channel |
+| `ntf_` | notification | | |
 | `whd_` | webhook delivery | `job_` | job |
 | `aud_` | audit log | `con_` | contact |
 | `cid_` | contact identity | `tag_` | tag |

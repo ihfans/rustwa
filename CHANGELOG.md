@@ -33,7 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - WhatsApp sessions: `/v1/sessions` to create, list, rename and delete, and `connect`, `disconnect` (optionally unlinking the phone), `restart`, `status`, `qr` and `pairing-code` for each session. Works with API keys. Only the sandbox provider is available so far.
 - Session supervisor in the worker: database leases with fencing, reconnect with backoff, takeover of sessions from a worker that disappeared, and a clean handover on shutdown. `RUSTWA_WORKER_MAX_SESSIONS` limits the sessions per worker.
 - Durable `events` log. Every change of a session status is recorded in the same transaction. Events are kept for 7 days (`RUSTWA_EVENTS_RETENTION_DAYS`).
-- Sending messages: `POST /v1/sessions/{id}/messages` and `/messages/bulk` (up to 100, all or nothing) with priorities, an expiry time, replies and reactions. `GET /v1/messages`, `GET /v1/messages/{id}` with every attempt, and `POST /v1/messages/{id}/retry`. Text, location, contact, buttons, templates and reactions; media follows. Only the sandbox provider is available so far.
+- Sending messages: `POST /v1/sessions/{id}/messages` and `/messages/bulk` (up to 100, all or nothing) with priorities, an expiry time, replies and reactions. `GET /v1/messages`, `GET /v1/messages/{id}` with every attempt, and `POST /v1/messages/{id}/retry`. Text, location, contact, buttons, templates and reactions. Only the sandbox provider is available so far.
 - `Idempotency-Key` header for sending: repeating a request within 24 hours returns the first answer instead of sending again.
 - Message status `UNKNOWN` when nobody can tell whether a message left, for example after a crash. Such a message is never sent again automatically; a retry needs `accept_duplicate`.
 - Received messages and delivery reports are stored. `GET /v1/conversations`, `GET /v1/conversations/{id}` and `GET /v1/conversations/{id}/messages`.
@@ -44,6 +44,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `GET /v1/providers` lists the providers of the instance and what they can do.
 - Dashboard: manage WhatsApp sessions with live status, link a phone by QR code or pairing code, and send a test message. Manage webhooks, their signing secrets and deliveries.
 - Tenant quotas `max_sessions` and `max_webhooks`.
+- Alerts when a WhatsApp session is disconnected, needs somebody to act, or is back, and when a webhook was turned off: an inbox (`GET /v1/notifications`) and up to 20 email or Telegram channels per workspace (`/v1/notification-channels`). New permission `notification.manage`. See `docs/notifications.md`.
+- Dashboard: notifications with a bell in the header, notification channels, and files in the test message.
+- Media: `POST /v1/media` uploads a file for a message of type `media`; `GET` and `DELETE /v1/media/{id}`, `GET /v1/media/{id}/content`, and `POST /v1/media/{id}/link` for a signed link of 1 to 60 minutes. The type comes from the contents, and only images, videos, audio, PDF, Office documents without macros and plain text are accepted. Received files are stored the same way; if that fails, the message says why.
+- Media storage in the data directory or in an S3 compatible bucket (`RUSTWA_STORAGE_*`), `RUSTWA_MEDIA_MAX_BYTES` (16 MiB by default), and an optional ClamAV check with `RUSTWA_MALWARE_SCAN_URL`. `rustwa-server backup` does not include media files.
+- Tenant quota `max_media_bytes`. Files that no message uses are deleted after a day.
 - `RUSTWA_PROVIDER_SANDBOX_ENABLED`: the sandbox is on by default, except in production.
 
 ### Fixed

@@ -9,18 +9,29 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api";
+import {
+  ACCEPTED_FILES,
+  fileProblem,
+  MAX_MEDIA_BYTES,
+  type Media,
+  uploadMedia,
+  uploadProblem,
+} from "@/lib/media-api";
 import { uniqueMark } from "@/lib/refresh";
 import { useCan } from "@/lib/session";
 import {
   fetchMessage,
   type Message,
+  type MessageContent,
   normalizePhone,
   pollDelay,
-  sendTextMessage,
+  sendMessage,
   type WaSession,
 } from "@/lib/sessions-api";
 import { tenantKeys } from "@/lib/tenant-api";
 import { useAction } from "@/lib/use-action";
+import { useFormatBytes } from "@/lib/use-format-bytes";
 
 const MAX_TEXT = 4_096;
 
@@ -35,11 +46,13 @@ export function TestMessageCard({
   tenantId,
   session,
   canSendText,
+  canSendMedia,
   live,
 }: {
   tenantId: string;
   session: WaSession;
   canSendText: boolean;
+  canSendMedia: boolean;
   live: boolean;
 }) {
   const { t } = useTranslation();
@@ -48,20 +61,52 @@ export function TestMessageCard({
   const [submitted, setSubmitted] = useState(false);
   const [sent, setSent] = useState<Message | null>(null);
   const attempt = useRef<{ draft: string; key: string } | null>(null);
-  const action = useAction(sendTextMessage);
+  const formatBytes = useFormatBytes();
+  const [file, setFile] = useState<File | null>(null);
+  /** A new number gives an empty file input. */
+  const [fileInput, setFileInput] = useState(0);
+  /** The file of the last upload: its error does not concern a file chosen since. */
+  const [attempted, setAttempted] = useState<File | null>(null);
+  /** Kept, so that sending the same file again does not store it twice. */
+  const uploaded = useRef<{ file: File; media: Media } | null>(null);
+  const upload = useAction(uploadMedia);
+  const action = useAction(sendMessage);
+  const pending = upload.pending || action.pending;
   const phone = normalizePhone(to);
   const connected = session.status === "CONNECTED";
+  const text = body.trim();
+  const localProblem = file ? fileProblem(t, file) : null;
+  const uploadError = file !== null && file === attempted ? upload.error : null;
+  const refusal = uploadProblem(t, uploadError);
+  const missing = file || (canSendText && text) ? null : canSendText ? "body" : "file";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (!phone || !body.trim()) return;
+    if (pending || !phone || missing || localProblem) return;
+    let content: MessageContent = { type: "text", body };
+    if (file) {
+      if (uploaded.current?.file !== file) {
+        setAttempted(file);
+        const stored = await upload.run(file);
+        if (!stored.ok) return;
+        uploaded.current = { file, media: stored.data };
+      }
+      const media = uploaded.current.media;
+      content = { type: "media", media_id: media.id, caption: text ? body : null, send_as: null };
+    }
     // The same draft keeps its key until it was accepted, so trying again after a lost answer
     // cannot send it twice.
-    const draft = JSON.stringify([phone, body]);
+    const draft = JSON.stringify([phone, content]);
     if (attempt.current?.draft !== draft) attempt.current = { draft, key: uniqueMark() };
-    const result = await action.run(session.id, { to: phone, body }, attempt.current.key);
-    if (!result.ok) return;
+    const result = await action.run(session.id, { to: phone, content }, attempt.current.key);
+    if (!result.ok) {
+      // The stored file may be the reason, for example when it was deleted meanwhile.
+      if (result.error instanceof ApiError && [404, 409, 422].includes(result.error.status)) {
+        uploaded.current = null;
+      }
+      return;
+    }
     attempt.current = null;
     setSent(result.data);
   };
@@ -77,7 +122,7 @@ export function TestMessageCard({
       <CardContent className="flex flex-col gap-4">
         {!connected ? (
           <p className="text-sm">{t("testMessage.notConnected")}</p>
-        ) : !canSendText ? (
+        ) : !canSendText && !canSendMedia ? (
           <p className="text-sm">{t("testMessage.notSupported")}</p>
         ) : (
           <form noValidate onSubmit={submit} className="flex flex-col gap-4">
@@ -98,8 +143,14 @@ export function TestMessageCard({
               )}
             </Field>
             <Field
-              label={t("testMessage.body")}
-              error={submitted && !body.trim() ? t("testMessage.bodyRequired") : undefined}
+              label={file || !canSendText ? t("testMessage.caption") : t("testMessage.body")}
+              error={
+                submitted && missing === "body"
+                  ? canSendMedia
+                    ? t("testMessage.bodyOrFile")
+                    : t("testMessage.bodyRequired")
+                  : undefined
+              }
             >
               {(control) => (
                 <textarea
@@ -113,18 +164,57 @@ export function TestMessageCard({
                 />
               )}
             </Field>
+            {canSendMedia ? (
+              <div className="flex flex-col gap-2">
+                <Field
+                  label={t("testMessage.file")}
+                  hint={t("testMessage.fileHint", { size: formatBytes(MAX_MEDIA_BYTES) })}
+                  error={
+                    localProblem ??
+                    refusal ??
+                    (submitted && missing === "file" ? t("testMessage.fileRequired") : undefined)
+                  }
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      key={fileInput}
+                      type="file"
+                      accept={ACCEPTED_FILES}
+                      onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                    />
+                  )}
+                </Field>
+                {file ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => {
+                      setFile(null);
+                      setFileInput((count) => count + 1);
+                    }}
+                  >
+                    {t("testMessage.removeFile")}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {uploadError && !refusal ? (
+              <ErrorDetails error={uploadError} title={t("testMessage.uploadFailed")} />
+            ) : null}
             {action.error ? (
               <>
                 <ErrorDetails error={action.error} title={t("testMessage.failed")} />
                 <p className="text-sm text-muted-foreground">{t("testMessage.retrySafe")}</p>
               </>
             ) : null}
-            <Button
-              type="submit"
-              className="self-start"
-              aria-disabled={action.pending || undefined}
-            >
-              {action.pending ? t("common.working") : t("testMessage.send")}
+            <Button type="submit" className="self-start" aria-disabled={pending || undefined}>
+              {upload.pending
+                ? t("testMessage.uploading")
+                : action.pending
+                  ? t("common.working")
+                  : t("testMessage.send")}
             </Button>
           </form>
         )}

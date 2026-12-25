@@ -232,7 +232,8 @@ pub(crate) enum Change {
     Pairing(PairingData),
     Paired(AccountIdentity),
     Credentials(SecretBytes),
-    Received(InboundMessage),
+    /// With what became of its file, when it has one.
+    Received(InboundMessage, Option<queue::ReceivedMedia>),
 }
 
 /// Store a change. Returns `false` when the lease is lost.
@@ -274,9 +275,12 @@ pub(crate) async fn apply(
         Change::Credentials(secret) => {
             sessions::replace_reference(&mut tx, kms, id, Some(secret)).await?;
         }
-        Change::Received(message) => {
-            if queue::receive(&mut tx, id, message).await? {
+        Change::Received(message, media) => {
+            if queue::receive(&mut tx, id, message, *media).await? {
                 metrics::counter!(names::MESSAGES_RECEIVED_TOTAL).increment(1);
+            } else if let Some(Ok(copy)) = media {
+                // The message came a second time, and its file was stored again.
+                rustwa_media::files::delete(&mut tx, *copy).await?;
             }
         }
         Change::Paired(identity) => {

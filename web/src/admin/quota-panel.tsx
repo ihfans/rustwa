@@ -82,14 +82,14 @@ export function QuotaPanel({ tenantId }: { tenantId: string }) {
                     <code className="block text-xs text-muted-foreground">{quota.key}</code>
                   </Td>
                   <Td>
-                    <span className="me-2">{formatLimit(quota.used)}</span>
+                    <span className="me-2">{formatLimit(quota.used, quota.key)}</span>
                     {over ? <Badge tone="danger">{t("quotas.over")}</Badge> : null}
                   </Td>
-                  <Td className="font-medium">{formatLimit(quota.effective_limit)}</Td>
-                  <Td>{formatLimit(quota.plan_limit)}</Td>
+                  <Td className="font-medium">{formatLimit(quota.effective_limit, quota.key)}</Td>
+                  <Td>{formatLimit(quota.plan_limit, quota.key)}</Td>
                   <Td>
                     {quota.overridden ? (
-                      formatLimit(quota.override_limit)
+                      formatLimit(quota.override_limit, quota.key)
                     ) : (
                       <span className="text-muted-foreground">{t("quotas.none")}</span>
                     )}

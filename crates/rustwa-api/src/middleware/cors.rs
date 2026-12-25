@@ -35,6 +35,7 @@ pub fn layer(config: &Config) -> Option<CorsLayer> {
                 HeaderName::from_static("last-event-id"),
                 HeaderName::from_static("x-request-id"),
                 HeaderName::from_static("x-rustwa-background"),
+                HeaderName::from_static("x-rustwa-file-name"),
             ])
             .expose_headers([
                 header::RETRY_AFTER,

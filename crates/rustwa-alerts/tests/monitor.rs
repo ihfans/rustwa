@@ -9,6 +9,7 @@ use common::{World, tenant};
 use rustwa_alerts::channels::Target;
 use rustwa_alerts::inbox;
 use rustwa_jobs::BackoffPolicy;
+use rustwa_media::{MediaService, Store};
 use rustwa_provider::sandbox::{PairingScript, SandboxConfig, SandboxProvider};
 use rustwa_provider::{ProviderRegistry, ProviderType, StaticSwitch};
 use rustwa_session::sessions::{self, NewSession, SessionStatus as S};
@@ -47,10 +48,14 @@ impl Sessions {
             max: retry,
             jitter: false,
         };
+        // No files are sent here, so the directory is never used.
+        let store = Store::Local("unused".into());
+        let media = MediaService::new(self.w.app.clone(), store, None, 1024);
         let supervisor = Supervisor::new(
             self.w.app.clone(),
             self.w.kms.clone(),
             Arc::new(registry),
+            Arc::new(media),
             config,
         );
         let stop = CancellationToken::new();

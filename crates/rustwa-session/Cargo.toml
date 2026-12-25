@@ -14,6 +14,7 @@ workspace = true
 rustwa-core.workspace = true
 rustwa-crypto.workspace = true
 rustwa-events.workspace = true
+rustwa-media.workspace = true
 rustwa-jobs.workspace = true
 rustwa-messaging.workspace = true
 rustwa-observability.workspace = true
@@ -33,3 +34,4 @@ uuid.workspace = true
 [dev-dependencies]
 rustwa-storage = { workspace = true, features = ["test-support"] }
 base64.workspace = true
+tempfile.workspace = true

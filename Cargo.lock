@@ -2848,6 +2848,7 @@ dependencies = [
  "rustwa-crypto",
  "rustwa-i18n",
  "rustwa-jobs",
+ "rustwa-media",
  "rustwa-notifications",
  "rustwa-provider",
  "rustwa-session",
@@ -2893,6 +2894,7 @@ dependencies = [
  "rustwa-crypto",
  "rustwa-events",
  "rustwa-i18n",
+ "rustwa-media",
  "rustwa-messaging",
  "rustwa-notifications",
  "rustwa-observability",
@@ -3042,12 +3044,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustwa-media"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "futures-util",
+ "hex",
+ "hmac",
+ "reqwest",
+ "rustls",
+ "rustwa-core",
+ "rustwa-crypto",
+ "rustwa-provider",
+ "rustwa-storage",
+ "rustwa-tenancy",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "uuid",
+ "webpki-roots",
+]
+
+[[package]]
 name = "rustwa-messaging"
 version = "0.1.0"
 dependencies = [
  "rustwa-core",
  "rustwa-events",
  "rustwa-jobs",
+ "rustwa-media",
  "rustwa-provider",
  "rustwa-storage",
  "rustwa-tenancy",
@@ -3121,6 +3153,7 @@ dependencies = [
  "rustwa-crypto",
  "rustwa-events",
  "rustwa-jobs",
+ "rustwa-media",
  "rustwa-notifications",
  "rustwa-observability",
  "rustwa-provider",
@@ -3150,6 +3183,7 @@ dependencies = [
  "rustwa-crypto",
  "rustwa-events",
  "rustwa-jobs",
+ "rustwa-media",
  "rustwa-messaging",
  "rustwa-observability",
  "rustwa-provider",
@@ -3157,6 +3191,7 @@ dependencies = [
  "rustwa-tenancy",
  "serde_json",
  "sqlx",
+ "tempfile",
  "time",
  "tokio",
  "tokio-util",

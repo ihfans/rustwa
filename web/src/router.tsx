@@ -25,6 +25,8 @@ import { HomePage } from "@/pages/home";
 import { InvitePage } from "@/pages/invite";
 import { LoginPage } from "@/pages/login";
 import { NotFoundPage } from "@/pages/not-found";
+import { NotificationChannelsPage } from "@/pages/notification-channels";
+import { NotificationsPage } from "@/pages/notifications";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/password-reset";
 import { SessionDetailPage } from "@/pages/session-detail";
 import { SessionsPage } from "@/pages/sessions";
@@ -111,6 +113,8 @@ const dashboardChildren = [
   page("sessions/$sessionId", SessionDetailPage),
   page("webhooks", WebhooksPage),
   page("webhooks/$webhookId", WebhookDetailPage),
+  page("notifications", NotificationsPage),
+  page("notifications/channels", NotificationChannelsPage),
   page("api-keys", ApiKeysPage),
   page("users", UsersPage),
   page("audit", AuditPage),

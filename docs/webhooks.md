@@ -16,6 +16,8 @@ RustWa sends each event you subscribe to as an HTTPS `POST` with a JSON body, th
 
 Events about messages also carry the message as it is at the time of sending in `data.message`. Subscribing to them needs the `message.read` permission.
 
+A message with a file has the ID and type of the file in `data.message.media`. Get the contents from `GET /v1/media/{id}/content`. If a received file could not be stored, `content.media_id` is `null` and `content.unavailable` says why: `too_large`, `unsupported_type`, `malware`, `quota_exceeded` or `not_stored`. Files come from strangers: treat them as untrusted.
+
 ## Delivery
 
 - Answer with a 2xx status within 10 seconds. Redirects are not followed.
@@ -23,7 +25,7 @@ Events about messages also carry the message as it is at the time of sending in 
 - Failed deliveries are repeated after 10 s, 30 s, 2 min, 10 min, 30 min, 2 h and 6 h. After that they are `FAILED` and can be repeated by hand.
 - Changing the events of a webhook gives up waiting deliveries it no longer subscribes to (`NOT_SUBSCRIBED`), and they cannot be repeated by hand. Repeating a `message.*` delivery needs `message.read`.
 - A workspace can have up to 100 webhooks.
-- A webhook that only fails for 24 hours (at least 10 attempts) is disabled, and a `webhook.failed` event is recorded.
+- A webhook that only fails for 24 hours (at least 10 attempts) is disabled, a `webhook.failed` event is recorded, and an [alert](notifications.md) is sent.
 
 ## Verify the signature
 

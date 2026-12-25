@@ -17,7 +17,7 @@ pub mod messages;
 pub mod queue;
 pub mod view;
 
-pub use content::{Button, Content};
+pub use content::{Button, Content, SendAs};
 pub use queue::RetryPolicy;
 
 use rustwa_core::{Error, ErrorCode, IdPrefix, PrefixedId};

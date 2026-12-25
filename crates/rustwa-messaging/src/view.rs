@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use rustwa_core::{Error, IdPrefix, PrefixedId};
 use rustwa_events::{Envelope, Event};
+use rustwa_media::MediaFile;
 use rustwa_tenancy::TenantTx;
 use serde::Serialize;
 use serde_json::Value;
@@ -36,6 +37,8 @@ pub struct Message {
     /// that this version cannot represent.
     #[schema(value_type = Object)]
     pub content: Value,
+    /// The file of a media message.
+    pub media: Option<Media>,
     /// Message being answered.
     pub reply_to: Option<String>,
     /// `QUEUED`, `PROCESSING`, `ACCEPTED`, `SENT`, `DELIVERED`, `READ`, `FAILED`, `UNKNOWN` (it
@@ -64,6 +67,43 @@ pub struct Message {
     pub read_at: Option<OffsetDateTime>,
 }
 
+/// A file. Its contents are at `/v1/media/{id}/content`.
+#[derive(Serialize, ToSchema)]
+pub struct Media {
+    #[schema(example = "med_01JFZ8Y3W1N4V9Q2K7T5M6R0AB")]
+    pub id: String,
+    /// `image` | `video` | `audio` | `document` | `sticker`
+    pub kind: String,
+    /// Determined from the contents.
+    #[schema(example = "image/jpeg")]
+    pub mime_type: String,
+    pub size_bytes: i64,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+    /// Untrusted when the file was received.
+    pub file_name: Option<String>,
+    /// `false` once the file was deleted.
+    pub available: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
+impl From<MediaFile> for Media {
+    fn from(f: MediaFile) -> Self {
+        Self {
+            id: display_id(IdPrefix::Media, f.id),
+            kind: f.kind.as_str().to_owned(),
+            mime_type: f.mime_type,
+            size_bytes: f.size_bytes,
+            width: f.width,
+            height: f.height,
+            file_name: f.file_name.map(|n| n.into_inner()),
+            available: f.available,
+            created_at: f.created_at,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MessageError {
     #[schema(example = "RECIPIENT_UNREACHABLE")]
@@ -87,6 +127,7 @@ impl From<messages::Message> for Message {
             from,
             sender_name: m.sender_name.map(|n| n.into_inner()),
             content: m.content.into_inner(),
+            media: m.media.map(Into::into),
             reply_to: m.reply_to.map(|id| display_id(IdPrefix::Message, id)),
             status: m.status.as_str().to_owned(),
             error: m.error.map(|e| MessageError {

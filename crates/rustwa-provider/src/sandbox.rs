@@ -27,7 +27,7 @@
 //! | `+999000000020` | unknown after `answer_timeout`, never delivered |
 //! | `+999000000021` | unknown after `answer_timeout`, but delivered and read |
 //! | `+999000000022` | connection lost while waiting: unknown, session closed |
-//! | `+999000000030` | delivered and read, then the recipient answers |
+//! | `+999000000030` | delivered and read, then the recipient answers; a media file comes back |
 //! | `+999000000031` | accepted only after `slow_latency` |
 //! | `+999000000040` | the phone unlinks the session: `SESSION_LOGGED_OUT` |
 //! | `+999000000041` | connection drops and comes back: `SESSION_NOT_CONNECTED` |
@@ -45,10 +45,11 @@ use uuid::Uuid;
 
 use crate::{
     Accepted, AccountIdentity, BoxFuture, Capability, CapabilitySet, CloseReason, ConnectRequest,
-    Connected, Connection, ConnectionStatus, DeliveryStatus, DeliveryUpdate, DisconnectMode,
-    EventSender, InboundContent, InboundMessage, OutboundMessage, PairingData, PairingKind,
-    PairingMethod, PhoneNumber, Provider, ProviderError, ProviderErrorCode, ProviderEvent,
-    ProviderType, Recipient, SendOutcome, UnknownOutcome, UnknownReason, event_channel,
+    Connected, Connection, ConnectionStatus, Content, DeliveryStatus, DeliveryUpdate,
+    DisconnectMode, EventSender, InboundContent, InboundMessage, Media, OutboundMessage,
+    PairingData, PairingKind, PairingMethod, PhoneNumber, Provider, ProviderError,
+    ProviderErrorCode, ProviderEvent, ProviderType, Recipient, SendOutcome, UnknownOutcome,
+    UnknownReason, event_channel,
 };
 
 /// Magic recipients, see the [module documentation](self).
@@ -295,7 +296,7 @@ enum Command {
     Receive {
         from: PhoneNumber,
         name: Option<String>,
-        text: String,
+        content: InboundContent,
     },
 }
 
@@ -320,7 +321,16 @@ impl SandboxControl {
         self.command(Command::Receive {
             from,
             name,
-            text: text.into(),
+            content: InboundContent::Text(text.into().into()),
+        });
+    }
+
+    /// Somebody sends a file to this session.
+    pub fn receive_media(&self, from: PhoneNumber, media: Media) {
+        self.command(Command::Receive {
+            from,
+            name: None,
+            content: InboundContent::Media(media),
         });
     }
 
@@ -574,15 +584,25 @@ impl Actor {
         match command {
             Command::Send(message, reply) => self.send(&message, reply),
             Command::CompletePairing => self.after(Duration::ZERO, Step::CompletePairing),
-            Command::Receive { from, name, text } => {
+            Command::Receive {
+                from,
+                name,
+                content,
+            } => {
                 if lock(&self.line.state).status == ConnectionStatus::Connected {
-                    self.receive(Duration::ZERO, from, name, text);
+                    self.receive(Duration::ZERO, from, name, content);
                 }
             }
         }
     }
 
-    fn receive(&mut self, delay: Duration, from: PhoneNumber, name: Option<String>, text: String) {
+    fn receive(
+        &mut self,
+        delay: Duration,
+        from: PhoneNumber,
+        name: Option<String>,
+        content: InboundContent,
+    ) {
         if !self
             .config
             .capabilities
@@ -594,7 +614,7 @@ impl Actor {
         let mut message = InboundMessage::new(
             format!("sandbox-in-{}-{}", self.id, self.messages),
             from,
-            InboundContent::Text(text.into()),
+            content,
             self.time_after(delay),
         );
         if let Some(name) = name {
@@ -748,8 +768,13 @@ impl Actor {
         if number == numbers::REPLIES
             && let Recipient::Phone(from) = &message.to
         {
-            let text = "This is an automatic reply from the RustWa sandbox.".to_owned();
-            self.receive(end, from.clone(), Some("Sandbox contact".into()), text);
+            let content = match &message.content {
+                Content::Media(media) => InboundContent::Media(media.clone()),
+                _ => InboundContent::Text(
+                    "This is an automatic reply from the RustWa sandbox.".into(),
+                ),
+            };
+            self.receive(end, from.clone(), Some("Sandbox contact".into()), content);
         }
     }
 }

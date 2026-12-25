@@ -6,6 +6,7 @@ mod cli;
 mod healthcheck;
 mod keys;
 mod mail;
+mod media;
 mod serve;
 
 use std::process::ExitCode;

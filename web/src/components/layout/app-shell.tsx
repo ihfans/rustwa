@@ -27,6 +27,7 @@ export function AppShell({
   items,
   navHeader,
   navFooter,
+  headerExtra,
   notice,
   footerExtra,
 }: {
@@ -36,6 +37,8 @@ export function AppShell({
   /** Rendered above and below the menu items, also inside the mobile drawer. */
   navHeader?: ReactNode;
   navFooter?: ReactNode;
+  /** Shown in the header before the language and theme controls. */
+  headerExtra?: ReactNode;
   /** Shown above every page, for example when the workspace is suspended. */
   notice?: ReactNode;
   footerExtra?: ReactNode;
@@ -76,6 +79,7 @@ export function AppShell({
         <BrandLogo />
         <span className="truncate text-base font-semibold tracking-tight">{title}</span>
         <div className="ms-auto flex items-center gap-1 sm:gap-2">
+          {headerExtra}
           <LanguageSwitcher />
           <ThemeToggle />
         </div>

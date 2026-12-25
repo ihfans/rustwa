@@ -19,6 +19,8 @@ pub enum Quota {
     MaxSessions,
     /// Webhook endpoints, enabled or not.
     MaxWebhooks,
+    /// Bytes of all media files.
+    MaxMediaBytes,
 }
 
 impl Quota {
@@ -27,6 +29,7 @@ impl Quota {
         Quota::MaxApiKeys,
         Quota::MaxSessions,
         Quota::MaxWebhooks,
+        Quota::MaxMediaBytes,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -35,6 +38,7 @@ impl Quota {
             Quota::MaxApiKeys => "max_api_keys",
             Quota::MaxSessions => "max_sessions",
             Quota::MaxWebhooks => "max_webhooks",
+            Quota::MaxMediaBytes => "max_media_bytes",
         }
     }
 
@@ -57,6 +61,10 @@ async fn used(conn: &mut PgConnection, tenant_id: Uuid, quota: Quota) -> Result<
         }
         Quota::MaxWebhooks => {
             "SELECT count(*) FROM webhooks WHERE tenant_id = $1 AND deleted_at IS NULL"
+        }
+        Quota::MaxMediaBytes => {
+            "SELECT coalesce(sum(size_bytes), 0)::bigint FROM media_files
+             WHERE tenant_id = $1 AND status <> 'DELETED'"
         }
     };
     sqlx::query_scalar(sql)
@@ -121,11 +129,25 @@ pub async fn enforce(
     ctx: &TenantContext,
     quota: Quota,
 ) -> Result<(), Error> {
+    enforce_amount(conn, ctx, quota, 1).await
+}
+
+/// [`enforce`] for something that takes `amount` of the quota.
+pub async fn enforce_amount(
+    conn: &mut PgConnection,
+    ctx: &TenantContext,
+    quota: Quota,
+    amount: i64,
+) -> Result<(), Error> {
     lock(conn, quota.key(), ctx.tenant_id()).await?;
     let Some(limit) = limit(conn, ctx, quota).await? else {
         return Ok(());
     };
-    if used(conn, ctx.tenant_id(), quota).await? >= limit {
+    if used(conn, ctx.tenant_id(), quota)
+        .await?
+        .saturating_add(amount)
+        > limit
+    {
         return Err(Error::new(ErrorCode::QuotaExceeded)
             .with_details(json!({ "quota": quota.key(), "limit": limit })));
     }

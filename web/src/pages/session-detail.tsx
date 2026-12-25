@@ -276,6 +276,7 @@ function SessionView({
           tenantId={tenantId}
           session={session}
           canSendText={capabilities.includes("send_text")}
+          canSendMedia={capabilities.includes("send_media")}
           live={stream === "live"}
         />
       ) : null}
