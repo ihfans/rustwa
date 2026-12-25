@@ -214,16 +214,20 @@ async fn a_dead_worker_is_noticed() {
     assert!(waited >= 30, "{waited}");
     assert_eq!(s.w.alerts().await, ["session.disconnected"]);
 
-    // Another worker takes over.
+    // Another worker takes over. Until it connects, the status is still the one of the dead worker.
+    sqlx::query("UPDATE sessions SET last_connected_at = 'epoch'")
+        .execute(s.w.db.pool())
+        .await
+        .unwrap();
     s.w.sql("UPDATE sessions SET lease_expires_at = now()")
         .await;
     let (other, stop) = s.worker(NEVER);
     for _ in 0..1000 {
-        let epoch: i64 = sqlx::query_scalar("SELECT lease_epoch FROM sessions")
+        let back: bool = sqlx::query_scalar("SELECT last_connected_at > 'epoch' FROM sessions")
             .fetch_one(s.w.db.pool())
             .await
             .unwrap();
-        if epoch > 1 {
+        if back {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;

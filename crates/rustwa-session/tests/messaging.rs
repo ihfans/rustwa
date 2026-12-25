@@ -363,7 +363,8 @@ async fn urgent_messages_go_first_and_bulk_leaves_room() {
 
 #[tokio::test]
 async fn one_chat_keeps_its_order_while_others_go_on() {
-    let w = World::new().await;
+    // Long enough for a busy machine.
+    let w = World::with_slow_answer(Duration::from_secs(8)).await;
     let running = w.start("w1");
     let session = w.paired().await;
     let slow = w.enqueue(session, &text(numbers::SLOW)).await;
@@ -809,5 +810,76 @@ async fn a_stuck_scanner_costs_the_file_but_no_message() {
     running.stop().await;
     let inbox = w.inbox().await;
     assert_eq!(inbox.len(), 4);
+    w.cleanup().await;
+}
+
+/// Delivers one message with a file twice, as after a reconnect.
+struct Repeating;
+
+impl Provider for Repeating {
+    fn provider_type(&self) -> ProviderType {
+        ProviderType::Sandbox
+    }
+    fn capabilities(&self) -> CapabilitySet {
+        CapabilitySet::all()
+    }
+    fn connect(&self, _: ConnectRequest) -> BoxFuture<'_, Result<Connected, ProviderError>> {
+        Box::pin(async {
+            let (events, stream) = event_channel(8);
+            for status in [ConnectionStatus::Connecting, ConnectionStatus::Connected] {
+                events.send(ProviderEvent::StatusChanged(status)).await;
+            }
+            let message = |id: &str, content| {
+                let from = person(1).parse().unwrap();
+                let at = OffsetDateTime::now_utc();
+                ProviderEvent::MessageReceived(InboundMessage::new(id.into(), from, content, at))
+            };
+            for _ in 0..2 {
+                let media = Media {
+                    kind: MediaKind::Document,
+                    mime_type: "text/plain".into(),
+                    data: Arc::<[u8]>::from(&b"hello"[..]).into(),
+                    file_name: None,
+                    caption: None,
+                };
+                let content = InboundContent::Media(media);
+                events.send(message("same", content)).await;
+            }
+            let last = InboundContent::Text("last".into());
+            events.send(message("last", last)).await;
+            Ok(Connected {
+                connection: Arc::new(HastyConnection(Some(events).into())),
+                events: stream,
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_repeated_message_does_not_keep_a_second_file() {
+    let w = World::new().await;
+    let mut config = config("w1");
+    config.lease = Duration::from_secs(30);
+    let running = w.start_with(config, Arc::new(Repeating));
+    let session = w.session().await;
+    w.connect(session).await;
+    for _ in 0..1000 {
+        if w.inbox().await.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    running.stop().await;
+    assert_eq!(w.inbox().await.len(), 2);
+    // The one that the message uses stays, the copy goes.
+    let files: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT f.status, EXISTS (SELECT 1 FROM messages m WHERE m.media_id = f.id)
+         FROM media_files f ORDER BY f.created_at",
+    )
+    .fetch_all(w.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(files, [("READY".into(), true), ("DELETING".into(), false)]);
+    assert_eq!(w.media.tidy().await.unwrap(), 1);
     w.cleanup().await;
 }

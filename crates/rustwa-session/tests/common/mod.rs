@@ -64,6 +64,11 @@ pub fn config(worker: &str) -> SupervisorConfig {
 
 impl World {
     pub async fn new() -> Self {
+        Self::with_slow_answer(Duration::from_millis(600)).await
+    }
+
+    /// `slow` is how long the sandbox takes to answer for the number `SLOW`.
+    pub async fn with_slow_answer(slow: Duration) -> Self {
         let db = TestDb::new().await;
         let app = db.app_pool().await;
         let (tenant, user) = (new_uuid(), new_uuid());
@@ -103,7 +108,7 @@ impl World {
                 pairing: PairingScript::Manual,
                 connect_delay: Duration::from_millis(10),
                 latency: Duration::from_millis(20),
-                slow_latency: Duration::from_millis(600),
+                slow_latency: slow,
                 answer_timeout: Duration::from_millis(100),
                 receipt_interval: Duration::from_millis(5),
                 ..SandboxConfig::default()
