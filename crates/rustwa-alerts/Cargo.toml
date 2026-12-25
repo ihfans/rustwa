@@ -1,0 +1,40 @@
+[package]
+name = "rustwa-alerts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustwa-core.workspace = true
+rustwa-crypto.workspace = true
+rustwa-i18n.workspace = true
+rustwa-jobs.workspace = true
+rustwa-notifications.workspace = true
+rustwa-storage.workspace = true
+rustwa-tenancy.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+time.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+uuid.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+rustwa-provider.workspace = true
+rustwa-session.workspace = true
+rustwa-storage = { workspace = true, features = ["test-support"] }
+tracing-subscriber.workspace = true

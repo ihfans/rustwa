@@ -30,6 +30,8 @@ pub enum Message {
         /// Page where the person can react.
         link: String,
     },
+    /// Something happened in a tenant. Already in the language of the recipient.
+    Alert { title: String, text: String },
 }
 
 /// Where and when something happened.
@@ -204,6 +206,7 @@ impl Email {
                 pick(l, "Reset your password", "Reset kata sandi Anda").to_owned()
             }
             Message::Security { notice, .. } => notice.text(l).0.to_owned(),
+            Message::Alert { title, .. } => title.clone(),
         };
         format!("{text} - RustWa")
     }
@@ -271,6 +274,7 @@ impl Email {
                 out.push_str(link);
                 out
             }
+            Message::Alert { text, .. } => text.clone(),
         };
         format!(
             "{text}\n\n--\n{}\nhttps://sumberdev.com/?ref=rustwa&utm_source=email\n",

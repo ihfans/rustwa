@@ -9,6 +9,7 @@ use rustwa_tenancy::{Page, TenantTx, db_err};
 use serde_json::json;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use url::Url;
 use uuid::Uuid;
 
 use crate::sender::{DeliveryError, Outcome};
@@ -326,13 +327,18 @@ pub(crate) async fn finish(
             Some(DeliveryError::Internal | DeliveryError::NotSubscribed)
         );
     if webhook.enabled && counts {
-        record_health(tx, attempt.webhook_id, outcome.error.is_none()).await?;
+        record_health(tx, &webhook, outcome.error.is_none()).await?;
     }
     Ok(true)
 }
 
 /// Keep track of how long a webhook has been failing, and disable it when that is too long.
-async fn record_health(tx: &mut TenantTx, id: Uuid, success: bool) -> Result<(), Error> {
+async fn record_health(
+    tx: &mut TenantTx,
+    webhook: &endpoints::Webhook,
+    success: bool,
+) -> Result<(), Error> {
+    let id = webhook.id;
     let tenant_id = tx.tenant_id();
     if success {
         sqlx::query(
@@ -379,6 +385,10 @@ async fn record_health(tx: &mut TenantTx, id: Uuid, success: bool) -> Result<(),
         "failing_since": since.format(&Rfc3339).map_err(Error::internal)?,
     });
     rustwa_events::insert_for_tenant(tx, EventType::WebhookFailed, &detail).await?;
+    // Only the host: the rest of the address may contain a token.
+    let url = Url::parse(&webhook.url).ok();
+    let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
+    rustwa_alerts::inbox::webhook_disabled(tx, id, host).await?;
     let mut entry = NewAuditEntry::new(ActorType::System, "webhook.disabled")
         .resource("webhook", Some(&webhook_id));
     entry.tenant_id = Some(tenant_id);

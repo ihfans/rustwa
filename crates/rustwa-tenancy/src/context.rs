@@ -78,6 +78,23 @@ impl TenantContext {
         Ok(tenant_id.map(Self::trusted))
     }
 
+    /// Tenant of a notification channel, for the worker that delivers an alert to it. `None` when
+    /// the channel was deleted or the tenant suspended.
+    pub async fn for_notification_channel(
+        tx: &mut PlatformTx,
+        channel_id: Uuid,
+    ) -> Result<Option<Self>, Error> {
+        let tenant_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT c.tenant_id FROM notification_channels c JOIN tenants t ON t.id = c.tenant_id
+             WHERE c.id = $1 AND t.status = 'active'",
+        )
+        .bind(channel_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_err)?;
+        Ok(tenant_id.map(Self::trusted))
+    }
+
     /// Tenants and sessions with messages that expired in the queue, for the worker that ends
     /// them. At most `limit`.
     pub async fn for_expired_messages(

@@ -40,6 +40,8 @@ pub enum IdPrefix {
     ProviderAccount,
     Conversation,
     WebhookDelivery,
+    NotificationChannel,
+    Notification,
 }
 
 impl IdPrefix {
@@ -64,6 +66,8 @@ impl IdPrefix {
         IdPrefix::ProviderAccount,
         IdPrefix::Conversation,
         IdPrefix::WebhookDelivery,
+        IdPrefix::NotificationChannel,
+        IdPrefix::Notification,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -88,6 +92,8 @@ impl IdPrefix {
             IdPrefix::ProviderAccount => "prv",
             IdPrefix::Conversation => "cnv",
             IdPrefix::WebhookDelivery => "dlv",
+            IdPrefix::NotificationChannel => "nch",
+            IdPrefix::Notification => "ntf",
         }
     }
 

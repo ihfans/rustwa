@@ -262,6 +262,84 @@ pub fn error_message(code: &str, locale: Locale) -> Option<&'static str> {
     })
 }
 
+/// Title and text of an alert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AlertText {
+    /// `{subject}` stands for the name of the session or the host of the webhook.
+    pub title: &'static str,
+    pub text: &'static str,
+}
+
+/// Text of an alert by its event type, or of a `"test"`. `None` for unknown types.
+pub fn alert_text(event_type: &str, locale: Locale) -> Option<AlertText> {
+    let (en, id) = match event_type {
+        "session.disconnected" => (
+            (
+                "\"{subject}\" is disconnected",
+                "This WhatsApp session lost its connection. RustWa keeps trying to reconnect it. Messages wait in the queue meanwhile.",
+            ),
+            (
+                "\"{subject}\" terputus",
+                "Sesi WhatsApp ini kehilangan koneksi. RustWa terus mencoba menyambungkannya kembali. Sementara itu pesan menunggu di antrean.",
+            ),
+        ),
+        "session.action_required" => (
+            (
+                "\"{subject}\" needs your attention",
+                "This WhatsApp session stopped and does not reconnect on its own. Open it in the dashboard and connect it again. You may have to scan a new QR code.",
+            ),
+            (
+                "\"{subject}\" perlu tindakan Anda",
+                "Sesi WhatsApp ini berhenti dan tidak akan tersambung sendiri. Buka di dashboard lalu hubungkan kembali. Anda mungkin perlu memindai kode QR baru.",
+            ),
+        ),
+        "session.recovered" => (
+            (
+                "\"{subject}\" is connected again",
+                "This WhatsApp session is back. There is nothing to do.",
+            ),
+            (
+                "\"{subject}\" tersambung kembali",
+                "Sesi WhatsApp ini sudah pulih. Tidak ada yang perlu dilakukan.",
+            ),
+        ),
+        "webhook.disabled" => (
+            (
+                "The webhook to \"{subject}\" was turned off",
+                "Every delivery to this webhook failed for a day, so it no longer receives events. Check your server, then turn the webhook on again in the dashboard.",
+            ),
+            (
+                "Webhook ke \"{subject}\" dinonaktifkan",
+                "Semua pengiriman ke webhook ini gagal selama sehari, jadi webhook tidak lagi menerima event. Periksa server Anda, lalu aktifkan kembali webhook di dashboard.",
+            ),
+        ),
+        "test" => (
+            (
+                "Test notification",
+                "This is a test. Alerts for your workspace will arrive here.",
+            ),
+            (
+                "Notifikasi uji",
+                "Ini hanya uji coba. Peringatan untuk ruang kerja Anda akan masuk ke sini.",
+            ),
+        ),
+        _ => return None,
+    };
+    let (title, text) = match locale {
+        Locale::En => en,
+        Locale::Id => id,
+    };
+    Some(AlertText { title, text })
+}
+
+/// Labels of the details below the text of an alert: time and reason.
+pub const fn alert_labels(locale: Locale) -> (&'static str, &'static str) {
+    match locale {
+        Locale::En => ("Time", "Reason"),
+        Locale::Id => ("Waktu", "Alasan"),
+    }
+}
+
 /// Pesan fallback bila kode tidak dikenal.
 pub fn fallback_error_message(locale: Locale) -> &'static str {
     match locale {

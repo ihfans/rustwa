@@ -572,6 +572,13 @@ async fn a_webhook_that_fails_for_a_day_is_disabled() {
             .await
             .unwrap();
     assert_eq!(audited, 1);
+    let told: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT webhook_id, subject FROM notifications WHERE event_type = 'webhook.disabled'",
+    )
+    .fetch_all(w.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(told, [(id, "127.0.0.1".to_owned())]);
 
     // Enabled again: earlier failures no longer count, and nothing old is sent.
     w.set_enabled(id, true).await;

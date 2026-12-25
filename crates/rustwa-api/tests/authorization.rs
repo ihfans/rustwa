@@ -81,6 +81,13 @@ fn expected() -> BTreeMap<&'static str, &'static [&'static str]> {
             "POST /v1/webhooks/{id}/deliveries/{delivery_id}/retry",
             KEYS,
         ),
+        ("GET /v1/notification-channels", KEYS),
+        ("POST /v1/notification-channels", KEYS),
+        ("PATCH /v1/notification-channels/{id}", KEYS),
+        ("DELETE /v1/notification-channels/{id}", KEYS),
+        ("POST /v1/notification-channels/{id}/test", KEYS),
+        ("GET /v1/notifications", SESSION_READ),
+        ("POST /v1/notifications/read", SESSION_READ),
         ("GET /v1/audit-logs", USERS),
         ("GET /v1/security/settings", USERS),
         ("PATCH /v1/security/settings", USERS),
@@ -120,12 +127,19 @@ fn name(d: &RouteDecl) -> String {
 
 /// Routes that accept an API key with the right permission.
 fn key_routes(route: &str) -> bool {
-    ["GET /v1/audit-logs", "GET /v1/events", "GET /v1/providers"].contains(&route)
+    [
+        "GET /v1/audit-logs",
+        "GET /v1/events",
+        "GET /v1/providers",
+        "GET /v1/notifications",
+    ]
+    .contains(&route)
         || [
             " /v1/sessions",
             " /v1/messages",
             " /v1/conversations",
             " /v1/webhooks",
+            " /v1/notification-channels",
         ]
         .iter()
         .any(|path| route.contains(path))
@@ -151,6 +165,8 @@ fn concrete(d: &RouteDecl) -> String {
         IdPrefix::Conversation
     } else if d.path.starts_with("/v1/webhooks/") {
         IdPrefix::Webhook
+    } else if d.path.starts_with("/v1/notification-channels/") {
+        IdPrefix::NotificationChannel
     } else {
         IdPrefix::LoginSession
     };
@@ -264,6 +280,7 @@ async fn sensitive_routes_need_step_up() {
     let expected = [
         "DELETE /v1/auth/passkeys/{id}",
         "DELETE /v1/auth/totp",
+        "DELETE /v1/notification-channels/{id}",
         "DELETE /v1/sessions/{id}",
         "DELETE /v1/webhooks/{id}",
         "PATCH /admin/v1/tenants/{id}/quotas",
@@ -277,6 +294,7 @@ async fn sensitive_routes_need_step_up() {
         "POST /v1/auth/recovery-codes",
         "POST /v1/auth/totp",
         "POST /v1/auth/totp/confirm",
+        "POST /v1/notification-channels",
         "POST /v1/users/invitations/{id}/resend",
         "POST /v1/users/invite",
         "POST /v1/webhooks",

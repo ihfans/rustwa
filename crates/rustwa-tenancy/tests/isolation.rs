@@ -116,6 +116,22 @@ fn seed_sql(table: &str) -> &'static str {
              SELECT $3, $1, w.id, e.id, now() FROM webhooks w JOIN events e USING (tenant_id)
              WHERE tenant_id = $1 AND $2::uuid IS NOT NULL"
         }
+        "notification_channels" => {
+            "INSERT INTO notification_channels (id, tenant_id, name, channel_type, events, address,
+                                                destination, created_by)
+             VALUES ($3, $1, 'c', 'email', '{webhook.disabled}', 'x@example.com', 'x', $2)"
+        }
+        "notifications" => {
+            "INSERT INTO notifications (id, tenant_id, event_type, subject)
+             SELECT $3, $1, 'webhook.disabled', 'x' WHERE $2::uuid IS NOT NULL"
+        }
+        "notification_reads" => {
+            "INSERT INTO notification_reads (tenant_id, user_id, read_up_to) VALUES ($1, $2, $3)"
+        }
+        "session_incidents" => {
+            "INSERT INTO session_incidents (session_id, tenant_id, down_since)
+             SELECT $3, $1, now() WHERE $2::uuid IS NOT NULL"
+        }
         other => panic!(
             "table {other} has tenant_id but no seed row here; add one so its isolation is tested"
         ),

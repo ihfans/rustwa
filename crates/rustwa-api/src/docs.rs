@@ -10,8 +10,8 @@ use crate::AppState;
 use crate::access::{Access, ApiRoutes};
 use crate::error::{ErrorBody, ErrorEnvelope};
 use crate::routes::{
-    admin, api_keys, audit, auth, conversations, events, invitations, messages, mfa, security,
-    sessions, setup, system, users, webhooks,
+    admin, api_keys, audit, auth, conversations, events, invitations, messages, mfa, notifications,
+    security, sessions, setup, system, users, webhooks,
 };
 
 #[derive(OpenApi)]
@@ -99,6 +99,13 @@ use crate::routes::{
         webhooks::test,
         webhooks::list_deliveries,
         webhooks::retry_delivery,
+        notifications::list_channels,
+        notifications::create_channel,
+        notifications::update_channel,
+        notifications::remove_channel,
+        notifications::test_channel,
+        notifications::list,
+        notifications::mark_read,
         audit::list,
         admin::tenants::list,
         admin::tenants::get,
@@ -124,6 +131,7 @@ use crate::routes::{
         (name = "conversations", description = "Chats with a person or a group"),
         (name = "events", description = "Live events over SSE"),
         (name = "webhooks", description = "Signed delivery of events to your own server. `X-RustWa-Signature` is `v1=` and the hex HMAC-SHA256 of `{X-RustWa-Timestamp}.{X-RustWa-Event-Id}.{body}` under the secret, twice and separated by a comma while a secret is being rotated. Delivery is at least once and in no particular order"),
+        (name = "notifications", description = "Alerts about sessions and webhooks: an inbox, and channels to email and Telegram"),
         (name = "audit", description = "Audit log of the active tenant"),
         (name = "admin", description = "Platform administration"),
     )

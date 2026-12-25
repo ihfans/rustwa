@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rustwa-alerts.workspace = true
 rustwa-core.workspace = true
 rustwa-crypto.workspace = true
 rustwa-events.workspace = true

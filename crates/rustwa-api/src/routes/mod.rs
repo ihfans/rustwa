@@ -9,6 +9,7 @@ pub mod events;
 pub mod invitations;
 pub mod messages;
 pub mod mfa;
+pub mod notifications;
 pub mod security;
 pub mod sessions;
 pub mod setup;
@@ -43,6 +44,7 @@ pub fn public(state: &AppState) -> ApiRoutes {
         .merge(conversations::routes(state))
         .merge(events::routes(state))
         .merge(webhooks::routes(state))
+        .merge(notifications::routes(state))
         .merge(audit::routes(state))
 }
 

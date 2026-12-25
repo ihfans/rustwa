@@ -33,6 +33,7 @@ rustwa-events = { path = "crates/rustwa-events" }
 rustwa-messaging = { path = "crates/rustwa-messaging" }
 rustwa-session = { path = "crates/rustwa-session" }
 rustwa-webhooks = { path = "crates/rustwa-webhooks" }
+rustwa-alerts = { path = "crates/rustwa-alerts" }
 rustwa-api = { path = "crates/rustwa-api" }
 
 # --- runtime & async ---

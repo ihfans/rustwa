@@ -118,6 +118,8 @@ pub enum PlatformAccess<'a> {
     EventRetention,
     /// Finding events and webhook deliveries that are due, and claiming them.
     WebhookDispatch,
+    /// Watching sessions for incidents, delivering alerts, and removing old ones.
+    Alerts,
     /// Creating the first administrator and tenant.
     Setup,
     /// A handler acting for a user whose platform role was confirmed by the database.
@@ -143,6 +145,7 @@ impl PlatformAccess<'_> {
             PlatformAccess::MessageHousekeeping => "message_housekeeping",
             PlatformAccess::EventRetention => "event_retention",
             PlatformAccess::WebhookDispatch => "webhook_dispatch",
+            PlatformAccess::Alerts => "alerts",
             PlatformAccess::Setup => "setup",
             PlatformAccess::PlatformRole(_) => "platform_role",
             PlatformAccess::Maintenance => "maintenance",

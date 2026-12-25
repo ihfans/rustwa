@@ -136,6 +136,9 @@ pub struct Config {
     pub smtp_password_file: Option<PathBuf>,
     /// Sender of all email, for example `RustWa <wa@example.com>`.
     pub mail_from: Option<String>,
+    /// Stands in for the Telegram Bot API in tests. Cannot be set from outside.
+    #[serde(skip)]
+    pub telegram_api_url: Option<String>,
 
     pub default_locale: String,
     pub default_timezone: String,
@@ -212,6 +215,7 @@ impl Default for Config {
             smtp_url: None,
             smtp_password_file: None,
             mail_from: None,
+            telegram_api_url: None,
             default_locale: "en".into(),
             default_timezone: "UTC".into(),
             default_country: None,

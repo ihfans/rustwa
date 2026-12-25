@@ -4,6 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use rustwa_alerts::delivery::Deliverer;
+use rustwa_alerts::monitor::{Monitor, MonitorConfig};
+use rustwa_alerts::telegram::Telegram;
 use rustwa_api::AppState;
 use rustwa_auth::AuthService;
 use rustwa_auth::mail::MAIL_JOB;
@@ -395,7 +398,7 @@ pub async fn run(config: Config) -> Result<()> {
         wc.shutdown_grace = config.shutdown_grace();
         let worker = Worker::new(
             JobQueue::new(pool.clone()),
-            job_registry(state.auth().clone(), mailer),
+            job_registry(state.auth().clone(), mailer.clone()),
             wc,
         );
         let stop = shutdown.clone();
@@ -419,8 +422,25 @@ pub async fn run(config: Config) -> Result<()> {
             dispatcher.run(stop).await;
             Ok("webhook dispatcher")
         });
+        let deliverer = Deliverer {
+            pool: pool.clone(),
+            kms: kms.clone(),
+            mailer,
+            telegram: Telegram::new(config.telegram_api_url.as_deref())
+                .context("cannot set up Telegram")?,
+            site: config.site_url(),
+        };
+        for worker in deliverer.workers(config.shutdown_grace()) {
+            let stop = shutdown.clone();
+            tasks.spawn(async move {
+                worker.run(stop).await.context("alert worker error")?;
+                Ok("alert worker")
+            });
+        }
+        let mut session_config = SupervisorConfig::new(config.worker_max_sessions);
+        let monitor = Monitor::new(pool.clone(), MonitorConfig::new(session_config.lease));
+        tokio::spawn(monitor.run(shutdown.clone()));
         if let Some(kms) = kms {
-            let mut session_config = SupervisorConfig::new(config.worker_max_sessions);
             session_config.shutdown_grace = config.shutdown_grace();
             let supervisor = Supervisor::new(pool.clone(), kms, providers, session_config);
             let stop = shutdown.clone();

@@ -25,6 +25,7 @@ rustwa-provider.workspace = true
 rustwa-session.workspace = true
 rustwa-events.workspace = true
 rustwa-webhooks.workspace = true
+rustwa-alerts.workspace = true
 rustwa-notifications.workspace = true
 rustwa-api.workspace = true
 tokio.workspace = true
