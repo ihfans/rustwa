@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/ihfans/rustwa/actions/workflows/ci.yml"><img src="https://github.com/ihfans/rustwa/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <img src="https://img.shields.io/badge/rust-1.98%2B-b7410e?logo=rust" alt="Rust 1.98+" />
+  <img src="https://img.shields.io/badge/rust-1.99%2B-b7410e?logo=rust" alt="Rust 1.99+" />
   <img src="https://img.shields.io/badge/status-pre--alpha-orange" alt="Status: pre-alpha" />
   <a href="https://sumberdev.com/?ref=rustwa&amp;utm_source=badge"><img src="https://img.shields.io/badge/by-sumberdev-0a7cff" alt="by:sumberdev" /></a>
   <a href="https://github.com/ihfans/rustwa/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-181717?logo=github" alt="GitHub Discussions" /></a>
@@ -79,7 +79,7 @@ Legend: ✅ done · 🚧 in progress · 🗓 planned
 
 ### Development
 
-Prerequisites: Rust 1.98+ (pinned via `rust-toolchain.toml`), PostgreSQL 16, Node.js + pnpm.
+Prerequisites: Rust 1.99+ (pinned via `rust-toolchain.toml`), PostgreSQL 16, Node.js + pnpm.
 
 ```bash
 # 1. One-time local setup (databases, tools, .env)

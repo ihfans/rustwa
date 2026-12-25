@@ -2840,7 +2840,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "rustwa-alerts"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "rand",
  "reqwest",
  "rustls",
@@ -2872,7 +2872,7 @@ name = "rustwa-api"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "governor",
  "hex",
@@ -2954,7 +2954,7 @@ dependencies = [
 name = "rustwa-config"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "figment",
  "ipnet",
  "rustwa-core",
@@ -2985,7 +2985,7 @@ dependencies = [
 name = "rustwa-crypto"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305",
  "hex",
  "hkdf",
@@ -3047,7 +3047,7 @@ dependencies = [
 name = "rustwa-media"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "futures-util",
  "hex",
@@ -3139,7 +3139,7 @@ name = "rustwa-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chacha20poly1305",
  "clap",
  "dotenvy",
@@ -3176,7 +3176,7 @@ dependencies = [
 name = "rustwa-session"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "metrics",
  "rustwa-core",
@@ -3203,7 +3203,7 @@ dependencies = [
 name = "rustwa-storage"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "hex",
  "rustwa-core",
  "rustwa-crypto",
@@ -3239,7 +3239,7 @@ dependencies = [
 name = "rustwa-webhooks"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "hex",
  "hmac",
  "ipnet",
